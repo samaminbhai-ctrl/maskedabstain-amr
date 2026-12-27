@@ -87,6 +87,20 @@
     "committed_batch_1_baseline_must_not_be_overwritten": true,
     "attached_archive_payloads_are_absent_so_compressed_file_identity_cannot_be_resolved": true
   },
+  "researcher_reported_colab_batch_1_sequence_verification": {
+    "source": "Colab results provided by researcher on 2026-12-27",
+    "observed_accessions": 25,
+    "observed_compressed_size_delta_bytes": {
+      "1": 25
+    },
+    "observed_compressed_sha256_differs_from_accepted_inventory": 25,
+    "decompressed_fasta_sha256_matches_recorded_sequence_sha256": 25,
+    "sequence_sha256_mismatches": 0,
+    "accepted_baseline_modified": false,
+    "original_fastas_modified": false,
+    "new_preflight_code_rerun_against_drive": false,
+    "expected_new_preflight_status": "compressed_mismatch_sequence_verified"
+  },
   "combined_logged_retained_compressed_bytes": 6520061467,
   "interpretation": "Retrieval logs reconcile to all 4,093 canonical accessions, but the archive contains no FASTA payload files. Logged checksums and retained sizes cannot be verified against actual Drive files here. This summary does not establish genome QC, taxonomic confirmation, AST-genome linkage, isolate identity, deduplication, or lineage validity."
 }

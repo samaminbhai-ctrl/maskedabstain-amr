@@ -22,10 +22,15 @@ ACCESSION_RE = re.compile(r"^(GCA_[0-9]+\.[0-9]+)\.fasta\.gz$")
 RESULT_FIELDS = [
     "accession", "retrieval_status", "input_integrity_status", "fasta_path",
     "duplicate_paths", "recorded_file_size", "observed_file_size",
-    "recorded_file_sha256", "observed_file_sha256", "fasta_sha256",
-    "fasta_uncompressed_bytes", "contigs", "total_bases", "n50", "l50",
-    "gc_percent", "error",
+    "recorded_file_sha256", "observed_file_sha256", "recorded_fasta_sha256",
+    "fasta_sha256", "compressed_size_match", "compressed_sha256_match",
+    "sequence_sha256_match", "verification_outcome", "fasta_uncompressed_bytes",
+    "contigs", "total_bases", "n50", "l50", "gc_percent", "error",
 ]
+VERIFIED_INPUT_STATUSES = {
+    "integrity_verified",
+    "compressed_mismatch_sequence_verified",
+}
 
 
 def load_module(path, name):
@@ -300,10 +305,12 @@ def inspect_accession(accession, paths, retrieval_status, inventory):
         "duplicate_paths": ";".join(str(path) for path in paths),
         "recorded_file_size": inventory.get("size", ""),
         "recorded_file_sha256": inventory.get("sha256", ""),
+        "recorded_fasta_sha256": inventory.get("fasta_sha256", ""),
     })
     if len(paths) > 1:
         row.update({
             "input_integrity_status": "duplicate",
+            "verification_outcome": "duplicate_file",
             "error": f"found {len(paths)} files for accession; none selected",
         })
         return row
@@ -311,6 +318,7 @@ def inspect_accession(accession, paths, retrieval_status, inventory):
         row["input_integrity_status"] = (
             "failed" if retrieval_status.startswith("failed:") else "missing"
         )
+        row["verification_outcome"] = "missing_file"
         row["error"] = "no retained FASTA file found"
         return row
     path = paths[0]
@@ -326,25 +334,101 @@ def inspect_accession(accession, paths, retrieval_status, inventory):
         row.update(metrics)
         recorded_size = inventory.get("size")
         recorded_hash = inventory.get("sha256")
-        if recorded_size and int(recorded_size) != row["observed_file_size"]:
-            raise ValueError("retained file size differs from retrieval inventory")
-        if recorded_hash and recorded_hash.lower() != row["observed_file_sha256"].lower():
-            raise ValueError("retained file SHA-256 differs from retrieval inventory")
         recorded_fasta_hash = inventory.get("fasta_sha256")
-        if recorded_fasta_hash and recorded_fasta_hash.lower() != row["fasta_sha256"].lower():
-            raise ValueError("uncompressed FASTA SHA-256 differs from retrieval record")
+        compressed_size_match = (
+            int(recorded_size) == row["observed_file_size"]
+            if recorded_size not in (None, "") else None
+        )
+        compressed_sha256_match = (
+            recorded_hash.lower() == row["observed_file_sha256"].lower()
+            if recorded_hash else None
+        )
+        sequence_sha256_match = (
+            recorded_fasta_hash.lower() == row["fasta_sha256"].lower()
+            if recorded_fasta_hash else None
+        )
+        row.update({
+            "compressed_size_match": compressed_size_match,
+            "compressed_sha256_match": compressed_sha256_match,
+            "sequence_sha256_match": sequence_sha256_match,
+        })
+
+        if recorded_fasta_hash and not sequence_sha256_match:
+            row["verification_outcome"] = "sequence_sha256_mismatch"
+            row["input_integrity_status"] = "invalid"
+            row["error"] = "uncompressed FASTA SHA-256 differs from retrieval record"
+            return row
+        if not recorded_fasta_hash:
+            row["verification_outcome"] = "expected_sequence_sha256_missing"
+            row["input_integrity_status"] = "unverified"
+            row["error"] = "no independently recorded uncompressed FASTA SHA-256"
+            return row
+        compressed_metadata_complete = (
+            recorded_size not in (None, "") and bool(recorded_hash)
+        )
+        compressed_matches = (
+            compressed_metadata_complete
+            and compressed_size_match
+            and compressed_sha256_match
+        )
+        if compressed_metadata_complete and not compressed_matches:
+            row["verification_outcome"] = "compressed_mismatch_sequence_verified"
+        elif compressed_matches:
+            row["verification_outcome"] = "compressed_and_sequence_verified"
+        else:
+            row["verification_outcome"] = "compressed_metadata_incomplete_sequence_verified"
+
         if retrieval_status.startswith("failed:"):
             row["input_integrity_status"] = "unverified"
-            row["error"] = "valid file exists but retrieval log records failure"
-        elif not recorded_hash or retrieval_status != "retrieved":
+            row["error"] = "sequence verified but retrieval log records failure"
+        elif retrieval_status != "retrieved":
             row["input_integrity_status"] = "unverified"
-            row["error"] = "valid FASTA lacks matching successful retrieval checksum record"
-        else:
+            row["error"] = "sequence verified but successful retrieval record is missing"
+        elif not compressed_metadata_complete:
+            row["input_integrity_status"] = "unverified"
+            row["error"] = "sequence verified but compressed-file inventory metadata is incomplete"
+        elif compressed_matches:
             row["input_integrity_status"] = "integrity_verified"
+        else:
+            row["input_integrity_status"] = "compressed_mismatch_sequence_verified"
     except (OSError, EOFError, ValueError, gzip.BadGzipFile) as error:
         row["input_integrity_status"] = "invalid"
+        if not row["verification_outcome"]:
+            row["verification_outcome"] = "gzip_or_fasta_validation_failed"
         row["error"] = str(error)
     return row
+
+
+def retrieval_gate_passes(
+    expected_accessions,
+    retrieved_successes,
+    files_found,
+    duplicate_file_accessions,
+    input_integrity_counts,
+    duplicate_status_records,
+    duplicate_inventory_records,
+    unexpected_fastas,
+    unlisted_fastas,
+    unlisted_retrieval_logs,
+    accounting_resolved,
+):
+    verified_inputs = sum(
+        input_integrity_counts.get(status, 0)
+        for status in VERIFIED_INPUT_STATUSES
+    )
+    return (
+        expected_accessions == 4093
+        and retrieved_successes == expected_accessions
+        and files_found == expected_accessions
+        and duplicate_file_accessions == 0
+        and not duplicate_status_records
+        and not duplicate_inventory_records
+        and verified_inputs == expected_accessions
+        and not unexpected_fastas
+        and not unlisted_fastas
+        and not unlisted_retrieval_logs
+        and accounting_resolved
+    )
 
 
 def tool_info(command, version_args):
@@ -478,25 +562,14 @@ def build_preflight(
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     integrity_path = output_dir / "input_integrity.csv"
-    # Checkpoint by chunk: completed integrity rows are reusable only if the
-    # corresponding retained-file checksum and path still match this scan.
-    existing = {}
-    if integrity_path.is_file():
-        _, previous = read_csv(integrity_path)
-        existing = {row.get("accession", ""): row for row in previous}
+    # Each row above was re-read and revalidated, so current observations replace
+    # any prior preflight row instead of preserving stale schema or evidence.
+    current_by_accession = {row["accession"]: row for row in rows}
     for offset in range(0, len(rows), chunk_size):
         chunk = rows[offset : offset + chunk_size]
         for row in chunk:
-            prior = existing.get(row["accession"])
-            if (
-                prior
-                and prior.get("input_integrity_status") == "integrity_verified"
-                and row["input_integrity_status"] == "integrity_verified"
-                and prior.get("observed_file_sha256") == row.get("observed_file_sha256")
-            ):
-                continue
-            existing[row["accession"]] = row
-        ordered = [existing.get(accession, row) for accession, row in zip(accessions, rows)]
+            current_by_accession[row["accession"]] = row
+        ordered = [current_by_accession[accession] for accession in accessions]
         atomic_csv(integrity_path, RESULT_FIELDS, ordered)
 
     counts = {}
@@ -591,18 +664,18 @@ def build_preflight(
         "qc_performed": False,
         "taxonomy_performed": False,
     }
-    report["retrieval_complete_and_reconciled"] = (
-        len(accessions) == 4093
-        and retrieved_count == len(accessions)
-        and discovered_expected == len(accessions)
-        and dup_rows == 0
-        and not byte_accounting["duplicate_accession_status_records"]
-        and not byte_accounting["duplicate_batch_1_inventory_records"]
-        and counts.get("integrity_verified", 0) == len(accessions)
-        and not unexpected
-        and not unlisted_fastas
-        and not report["unlisted_retrieval_log_accessions"]
-        and accounting_resolved
+    report["retrieval_complete_and_reconciled"] = retrieval_gate_passes(
+        expected_accessions=len(accessions),
+        retrieved_successes=retrieved_count,
+        files_found=discovered_expected,
+        duplicate_file_accessions=dup_rows,
+        input_integrity_counts=counts,
+        duplicate_status_records=byte_accounting["duplicate_accession_status_records"],
+        duplicate_inventory_records=byte_accounting["duplicate_batch_1_inventory_records"],
+        unexpected_fastas=unexpected,
+        unlisted_fastas=unlisted_fastas,
+        unlisted_retrieval_logs=report["unlisted_retrieval_log_accessions"],
+        accounting_resolved=accounting_resolved,
     )
     atomic_json(output_dir / "preflight_report.json", report)
     return report

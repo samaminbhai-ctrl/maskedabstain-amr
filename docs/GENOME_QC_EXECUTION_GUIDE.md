@@ -8,17 +8,20 @@ are recorded retrieved, with no missing, failed, unverified, or duplicate
 accession rows. Its detailed machine-readable summary is
 `results/candidate_a_retrieval/retrieval_evidence_summary.json`. The archive
 contains no FASTA payloads. Therefore its logged retained-file sizes and
-checksums have not been compared with actual Drive files, and no FASTA has
-passed this QC pipeline's input-integrity preflight.
+checksums could not be rehashed from the archive itself.
 
 The archive's Batch 1 records are not byte-identical to the accepted committed
 baseline. All 25 attached compressed files are logged as one byte larger
 (38,921,362 bytes total vs 38,921,337 committed), with different compressed
-and response-payload checksums. The recorded uncompressed FASTA checksums,
-HTTP results, accession outcomes, and response byte counts match. Do not
-replace the accepted Batch 1 evidence or assume which compressed payloads
-remain in Drive; preflight uses the committed baseline hashes and will flag
-any mismatch as invalid/unverified.
+checksums. Follow-up Colab evidence reports all 25 observed compressed sizes
+are one byte above the accepted inventory and all 25 decompressed FASTA hashes
+match their recorded sequence hashes (0/25 sequence-hash mismatches). Do not
+replace the accepted Batch 1 evidence or FASTA files. The updated preflight
+records expected and observed compressed sizes/hashes plus expected and
+observed decompressed FASTA hashes. It marks a retrieved file
+`compressed_mismatch_sequence_verified` only when the compressed metadata
+differs and the independently recorded sequence hash matches. The Colab
+result must be reproduced by rerunning preflight with the updated script.
 
 The apparent 36,273,066-byte difference is explained by counter scope. The
 bulk manifest counts 6,295,857,639 bytes of endpoint attempts for the
@@ -162,10 +165,12 @@ genomes, or change FASTAs:
 ```
 
 Expected outputs include the one-row-per-accession `input_integrity.csv` and
-`preflight_report.json`, with file presence/checksums, duplicate/missing/
-invalid status, tool versions, database bytes, reference verification, and
-independent payload-byte accounting. Exit status 2 means the retrieval gate
-did not pass. Review the report before proceeding.
+`preflight_report.json`, with file presence, expected/observed compressed
+size/hash, expected/observed uncompressed FASTA hash, comparison booleans,
+verification outcome, duplicate/missing/invalid status, tool versions,
+database bytes, reference verification, and independent payload-byte
+accounting. Exit status 2 means the retrieval gate did not pass. Review the
+report before proceeding.
 
 ### Byte-accounting review
 
@@ -183,9 +188,10 @@ evidence paths and never rewrites source records.
 
 ## Smoke test
 
-Run only after at least three input rows are `integrity_verified` and all tools,
-database, and reference manifest pass preflight. Use a separate output
-directory so smoke results cannot be mistaken for the full run:
+Run only after at least three input rows are either `integrity_verified` or
+`compressed_mismatch_sequence_verified`, and all tools, database, and
+reference manifest pass preflight. Use a separate output directory so smoke
+results cannot be mistaken for the full run:
 
 ```bash
 !mamba run -n candidate-a-qc python scripts/09_run_genome_qc.py \
@@ -209,8 +215,12 @@ Smoke status is never `complete` for the 4,093 expected genomes.
 
 ## Full QC and resume
 
-Full mode requires all 4,093 accessions to have exactly one retrieval-logged,
-checksum-verified, valid FASTA and a passing byte-accounting reconciliation
+Full mode requires all 4,093 accessions to have exactly one successful
+retrieval-log record and a valid FASTA whose expected uncompressed sequence
+hash matches. Compressed metadata may match exactly (`integrity_verified`) or
+differ while the sequence hash matches
+(`compressed_mismatch_sequence_verified`). It also requires a passing
+byte-accounting reconciliation
 (automatic for the supplied archive when its source logs still match). It
 refuses to start if the preflight report is incomplete. Run with a dedicated,
 initially empty output directory:

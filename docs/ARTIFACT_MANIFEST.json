@@ -1,14 +1,14 @@
 {
   "manifest_version": 1,
-  "generated_at_utc": "2026-12-27T15:33:28Z",
+  "generated_at_utc": "2026-12-27T17:17:24Z",
   "repository_relative_paths": true,
   "manifest_self_hash": "omitted to avoid recursive self-reference",
   "artifacts": [
     {
       "relative_path": "README.md",
       "description": "Repository stage, Candidate A retrieval evidence, QC workflow, and next gates",
-      "sha256": "2b90d1eab3bff6518b9e990983c28807f9cf3b15fe91fb05b587ef3801c521e1",
-      "size_bytes": 20429,
+      "sha256": "3c2514024b80c4ed1b75c6d148990fb3ab4a4f9ee06a3bd03d3e173d69f7e190",
+      "size_bytes": 22599,
       "type": "documentation"
     },
     {
@@ -42,8 +42,8 @@
     {
       "relative_path": "docs/CANDIDATE_A_RETRIEVAL_WORKFLOW.md",
       "description": "Candidate A Colab retrieval, resume workflow, and reconciled log evidence",
-      "sha256": "6e2205dab6b72dcd1c46821ab76fc204926eb496eae998359add5d4d959c6b93",
-      "size_bytes": 10139,
+      "sha256": "d022c9f85df13e1832b654d5aecf6c3226f3e1702d2c39a97900e3d0400ec211",
+      "size_bytes": 10337,
       "type": "documentation"
     },
     {
@@ -84,15 +84,15 @@
     {
       "relative_path": "docs/GENOME_QC_EXECUTION_GUIDE.md",
       "description": "Colab and Drive setup, preflight, smoke, resume, and full QC execution guide",
-      "sha256": "d85eca2aab092590094a88f4367898299d96f4c3c8ee60194d47a6f115aa6968",
-      "size_bytes": 12971,
+      "sha256": "db215b9e69b9d635146ec2e5a152645d20eb0fbe186020cdc057c37cfc147898",
+      "size_bytes": 13606,
       "type": "documentation"
     },
     {
       "relative_path": "docs/GENOME_QC_PROTOCOL.md",
       "description": "Candidate A technical genome QC methods, gates, statuses, and scientific boundaries",
-      "sha256": "d9a1b4d994d8a1e5c61f9e00444bc4a682230bca6067b274af4be05d79edff98",
-      "size_bytes": 7733,
+      "sha256": "ed4303af926c6b2e783bc3c5469e1c71ea8a83565bae964c472c83da7c7f30dc",
+      "size_bytes": 9290,
       "type": "documentation"
     },
     {
@@ -223,9 +223,9 @@
     },
     {
       "relative_path": "results/candidate_a_retrieval/retrieval_evidence_summary.json",
-      "description": "Reconciliation summary of attached Candidate A retrieval logs and byte counters",
-      "sha256": "a62eb73c39fbe84d3752645a84be6036bb5442bcbafa43f4816e2f011a92dc47",
-      "size_bytes": 4542,
+      "description": "Reconciled retrieval logs plus researcher-reported Batch 1 sequence-verification follow-up",
+      "sha256": "f63f2808d2d2cbdd42b52d467492532a628c09fae39c8a9e99bd21bbfca99bd8",
+      "size_bytes": 5163,
       "type": "log"
     },
     {
@@ -1505,15 +1505,15 @@
     {
       "relative_path": "scripts/08_genome_qc_preflight.py",
       "description": "Candidate A retrieval reconciliation, FASTA integrity, metrics, and resource preflight",
-      "sha256": "cf105ce33cfa83e86aaa14efec92ecf1d23a316caa60d5c2bad8ff403a6c70cd",
-      "size_bytes": 29124,
+      "sha256": "a6db1e88290af2cedd087e6d916792fde3251586ca052680363f8f0bab776176",
+      "size_bytes": 31890,
       "type": "code"
     },
     {
       "relative_path": "scripts/09_run_genome_qc.py",
       "description": "Resumable QUAST, CheckM2, and FastANI Candidate A genome QC pipeline",
-      "sha256": "ed918eb27880f7b5f5e3ae0c9ddef627637a94d8dbbf750ef234b75c61152767",
-      "size_bytes": 55933,
+      "sha256": "685bb5823ec09ef6a234e2e5d3b8ed7d31944368a8e5a4bfa715030cde2f2c99",
+      "size_bytes": 56408,
       "type": "code"
     },
     {
@@ -1561,8 +1561,8 @@
     {
       "relative_path": "tests/test_genome_qc_pipeline.py",
       "description": "Synthetic tests for genome QC input integrity, resume, storage, thresholds, and taxonomy",
-      "sha256": "8d533933567cd549fdccdda71afd4efaf6e22d41920efddacd30dc12f214ce3f",
-      "size_bytes": 23738,
+      "sha256": "4ec728a8b919899987ee344665f580765da77ddc48379cc6cac2fea019ec0560",
+      "size_bytes": 28699,
       "type": "code"
     },
     {

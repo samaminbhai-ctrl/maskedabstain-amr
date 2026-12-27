@@ -23,6 +23,7 @@ from_preflight = importlib.util.spec_from_file_location(
 )
 preflight = importlib.util.module_from_spec(from_preflight)
 from_preflight.loader.exec_module(preflight)
+VERIFIED_INPUT_STATUSES = preflight.VERIFIED_INPUT_STATUSES
 
 QUAST_FIELDS = [
     "accession", "total_length", "contigs", "n50", "l50",
@@ -406,7 +407,7 @@ def thresholds_from_args(args):
 
 
 def classify_qc(input_status, quast, checkm, taxonomy, thresholds):
-    if input_status != "integrity_verified":
+    if input_status not in VERIFIED_INPUT_STATUSES:
         return "input_integrity_fail"
     if quast.get("status", "not_run") == "not_run" and checkm.get("status", "not_run") == "not_run":
         return "not_processed"
@@ -488,7 +489,10 @@ def run_chunk(
     chunk_number, rows, output_dir, temp_root, checkm2_database,
     reference_manifest, threads, thresholds, args,
 ):
-    verified = [row for row in rows if row.get("input_integrity_status") == "integrity_verified"]
+    verified = [
+        row for row in rows
+        if row.get("input_integrity_status") in VERIFIED_INPUT_STATUSES
+    ]
     chunk_dir = Path(output_dir) / f"chunk-{chunk_number:04d}"
     chunk_dir.mkdir(parents=True, exist_ok=True)
     failures = []
@@ -667,6 +671,9 @@ def run_chunk(
 
 def summarize(master, expected_count, output_dir, thresholds):
     count_for = lambda key: sum(row.get("input_integrity_status") == key for row in master)
+    compressed_mismatch_sequence_verified = count_for(
+        "compressed_mismatch_sequence_verified"
+    )
     statuses = {}
     for row in master:
         status = row.get("qc_classification", "")
@@ -695,6 +702,7 @@ def summarize(master, expected_count, output_dir, thresholds):
         "master_rows": len(master),
         "retrieved_success_records": sum(row.get("retrieval_status") == "retrieved" for row in master),
         "integrity_verified": count_for("integrity_verified"),
+        "compressed_mismatch_sequence_verified": compressed_mismatch_sequence_verified,
         **metrics,
         "qc_pass_candidates": statuses.get("qc_pass_candidate", 0),
         "qc_failures": statuses.get("qc_fail", 0),
@@ -718,6 +726,9 @@ def summarize(master, expected_count, output_dir, thresholds):
             ) if expected_count else None,
             "integrity_verified": round(
                 count_for("integrity_verified") * 100 / expected_count, 4
+            ) if expected_count else None,
+            "compressed_mismatch_sequence_verified": round(
+                compressed_mismatch_sequence_verified * 100 / expected_count, 4
             ) if expected_count else None,
             "quast_completed": round(metrics["quast_completed"] * 100 / expected_count, 4)
             if expected_count else None,
@@ -864,7 +875,7 @@ def run_pipeline(args):
     eligible = [
         row for accession in canonical
         if (row := integrity_by_accession[accession]).get("input_integrity_status")
-        == "integrity_verified"
+        in VERIFIED_INPUT_STATUSES
     ]
     if args.mode == "smoke":
         eligible = eligible[: args.smoke_count]

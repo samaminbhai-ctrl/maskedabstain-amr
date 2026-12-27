@@ -35,9 +35,8 @@ distance-based abstention will outperform it. The VME budget is provisional (`do
   payload/FASTA SHA-256 values. The corresponding FASTA payloads are not
   persisted here. This result establishes preliminary network/retrieval
   evidence only; it does not perform QC or validate AST-genome linkage.
-- **Open blockers:** reconcile the alternate Batch 1 checksums in the attached
-  archive with the accepted committed baseline and actual Drive files; run
-  checksum/gzip/FASTA integrity preflight on the actual 4,093 FASTAs; review
+- **Open blockers:** rerun checksum/gzip/FASTA integrity preflight with the
+  current code on the actual 4,093 Drive FASTAs; review
   QC thresholds and taxonomy references; then validate AST-genome linkage,
   isolate identity/deduplication, and lineage counts/held-out class support.
   D-010 label choice and historical inference provenance also remain open.
@@ -190,14 +189,26 @@ new HTTP response, and its matching earlier attempt is HTTP 200 with the same
 FASTA checksum. These are log-level findings only.
 
 The archive has no `.fasta.gz` payloads. Its logged compressed-file checksums
-and sizes therefore cannot be rehashed here. It also contains a second set of
-Batch 1 records: all 25 attached retained-file sizes are one byte larger than
-the accepted committed inventory (38,921,362 vs 38,921,337 bytes), all 25
-compressed checksums differ, and all 25 payload checksums differ, although
-the recorded uncompressed FASTA checksums, retrieval outcomes, HTTP statuses,
-and response byte counts match. Keep the accepted committed Batch 1 evidence
-unchanged; resolve which actual Drive files correspond to that baseline
-before treating them as integrity verified.
+and sizes therefore cannot be rehashed here. The Colab preflight reported 25
+Batch 1 compressed files one byte larger than the accepted inventory; follow-up
+Colab verification reports all 25 decompressed FASTA SHA-256 values match the
+recorded sequence hashes (0/25 sequence-hash mismatches). The compressed
+checksums still differ, so the accepted baseline and FASTAs remain untouched.
+This follow-up is recorded, as researcher-supplied Colab evidence, in
+`results/candidate_a_retrieval/retrieval_evidence_summary.json`.
+The updated preflight records both compressed and sequence comparisons and
+classifies a retrieved accession with a valid FASTA and matching recorded
+sequence hash, but differing compressed size/hash, as
+`compressed_mismatch_sequence_verified`. Exact compressed and sequence matches
+remain `integrity_verified`; sequence-hash mismatch, gzip corruption, and
+FASTA parse failure remain invalid. Missing expected sequence checksums or
+retrieval records remain unverified.
+
+The sequence-verified status does not by itself satisfy retrieval completion.
+The gate still requires successful retrieval records for every canonical
+accession, one FASTA per accession, no duplicate/unlisted records, and resolved
+byte accounting. These outputs are integrity checks only, not genome QC or
+taxonomic evidence.
 
 The byte totals are not interchangeable. The bulk manifest sums remaining
 endpoint-attempt bytes (6,295,857,639), while the combined accession-result
@@ -280,11 +291,33 @@ documented in [`docs/GENOME_QC_EXECUTION_GUIDE.md`](docs/GENOME_QC_EXECUTION_GUI
 including Drive mount/clone, Mamba installation, CheckM2 database setup,
 input preflight, a three-genome smoke run, full execution, and resume with the
 same output directory. The preflight emits one row per expected accession
-and blocks full QC unless each FASTA matches its logged compressed and
-uncompressed checksums, passes gzip/FASTA parsing, and retrieval accounting
-reconciles. The execution guide also documents outputs under
+and records expected/observed compressed sizes and hashes plus expected/
+observed uncompressed FASTA hashes and a verification outcome. Exact
+compressed/sequence matches and compressed mismatches with independently
+matching sequence hashes have distinct statuses. The full gate additionally
+requires successful retrieval logs for all accessions and reconciled
+accounting. The execution guide documents outputs under
 `results/genome_qc/{preflight,smoke,full}/`, database/resource constraints,
 and unresolved scientific decisions.
+
+To reproduce the input-only preflight in Colab after mounting Drive and
+cloning `main` (this does not run QC):
+
+```bash
+!mamba run -n candidate-a-qc python scripts/08_genome_qc_preflight.py \
+  --accessions-file results/candidate_a_genome_readiness/candidate_a_unique_assemblies.csv \
+  --fasta-root /content/drive/MyDrive/maskedabstain-amr/candidate_a_fastas \
+  --retrieval-root /content/drive/MyDrive/maskedabstain-amr/candidate_a_retrieval \
+  --baseline-results results/candidate_a_retrieval/batch-01/accession_results.csv \
+  --baseline-attempts results/candidate_a_retrieval/batch-01/endpoint_attempts.csv \
+  --baseline-inventory results/candidate_a_retrieval/batch-01/fasta_inventory.csv \
+  --output-dir /content/drive/MyDrive/maskedabstain-amr/results/genome_qc/preflight \
+  --chunk-size 100
+```
+
+Inspect `input_integrity.csv` and `preflight_report.json`; replace prior
+preflight outputs only after preserving any run-specific evidence. Continue to
+QC only after all 4,093 inputs and the separate retrieval/accounting gate pass.
 
 To reproduce the evidence reconciliation locally (after transferring the
 four small Batch 1 records and preserving the retained FASTAs outside Git):
@@ -375,10 +408,13 @@ The current workspace-only result is in
 `results/stage2_assembly_probe_2026-12-26_workspace/`; Colab network status
 remains unknown until that runtime runs the probe.
 
-Next, supply/access the actual Drive FASTAs and retrieval tree, resolve the
-Batch 1 checksum discrepancy without replacing the accepted baseline, and run
-preflight. Then review/approve QC and taxonomy criteria, validate
-AST-genome linkage and isolate deduplication, resolve D-010, and measure
-lineage and held-out class support. **Human approval is still required for
-the final pair/view decision.** Do not begin model development or Stage 3
-before those gates close.
+Next, run the input-only preflight command above against the actual Drive
+FASTAs and logs with the updated script. Confirm 25 Batch 1 rows are
+`compressed_mismatch_sequence_verified`, their expected/observed sequence
+hashes match, and all other expected accessions have an independently checked
+status. Confirm `retrieval_complete_and_reconciled` still reflects successful
+retrieval records, duplicate/unlisted checks, and byte accounting; a matching
+sequence hash alone is insufficient. Preserve the accepted baseline and
+original FASTAs. Genome QC, taxonomy review, AST-genome linkage, isolate
+deduplication, D-010, and lineage/held-out support remain separate later
+gates. **Human approval is still required for the final pair/view decision.**

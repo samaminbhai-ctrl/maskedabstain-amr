@@ -75,11 +75,125 @@ def test_checksum_mismatch_is_invalid_and_original_fastas_are_unchanged(tmp_path
         "GCA_3.1",
         [path],
         "retrieved",
-        {"size": str(path.stat().st_size), "sha256": "0" * 64},
+        {
+            "size": str(path.stat().st_size),
+            "sha256": hashlib.sha256(original).hexdigest(),
+            "fasta_sha256": "0" * 64,
+        },
     )
     assert row["input_integrity_status"] == "invalid"
-    assert "SHA-256" in row["error"]
+    assert row["verification_outcome"] == "sequence_sha256_mismatch"
+    assert row["sequence_sha256_match"] is False
     assert path.read_bytes() == original
+
+
+def test_compressed_file_and_sequence_checksums_match(tmp_path):
+    path = tmp_path / "GCA_3.2.fasta.gz"
+    fasta = b">contig\nACGT\n"
+    gzip_fasta(path, fasta)
+    observed_compressed_sha = hashlib.sha256(path.read_bytes()).hexdigest()
+    observed_sequence_sha = hashlib.sha256(fasta).hexdigest()
+
+    row = preflight.inspect_accession(
+        "GCA_3.2",
+        [path],
+        "retrieved",
+        {
+            "size": str(path.stat().st_size),
+            "sha256": observed_compressed_sha,
+            "fasta_sha256": observed_sequence_sha,
+        },
+    )
+
+    assert row["input_integrity_status"] == "integrity_verified"
+    assert row["verification_outcome"] == "compressed_and_sequence_verified"
+    assert int(row["recorded_file_size"]) == path.stat().st_size
+    assert row["observed_file_size"] == path.stat().st_size
+    assert row["recorded_file_sha256"] == observed_compressed_sha
+    assert row["observed_file_sha256"] == observed_compressed_sha
+    assert row["recorded_fasta_sha256"] == observed_sequence_sha
+    assert row["fasta_sha256"] == observed_sequence_sha
+    assert row["compressed_size_match"] is True
+    assert row["compressed_sha256_match"] is True
+    assert row["sequence_sha256_match"] is True
+
+
+def test_compressed_mismatch_with_matching_sequence_hash_is_explicitly_verified(tmp_path):
+    path = tmp_path / "GCA_3.3.fasta.gz"
+    fasta = b">contig\n" + b"ACGT" * 100
+    expected_compressed = gzip.compress(fasta, compresslevel=9, mtime=0)
+    observed_compressed = expected_compressed + b"\x00"
+    path.write_bytes(observed_compressed)
+    expected_compressed_sha = hashlib.sha256(expected_compressed).hexdigest()
+    observed_compressed_sha = hashlib.sha256(observed_compressed).hexdigest()
+    expected_sequence_sha = hashlib.sha256(fasta).hexdigest()
+
+    row = preflight.inspect_accession(
+        "GCA_3.3",
+        [path],
+        "retrieved",
+        {
+            "size": str(len(expected_compressed)),
+            "sha256": expected_compressed_sha,
+            "fasta_sha256": expected_sequence_sha,
+        },
+    )
+
+    assert row["input_integrity_status"] == "compressed_mismatch_sequence_verified"
+    assert row["verification_outcome"] == "compressed_mismatch_sequence_verified"
+    assert int(row["recorded_file_size"]) == len(expected_compressed)
+    assert row["observed_file_size"] == len(observed_compressed)
+    assert row["recorded_file_sha256"] == expected_compressed_sha
+    assert row["observed_file_sha256"] == observed_compressed_sha
+    assert row["recorded_fasta_sha256"] == expected_sequence_sha
+    assert row["fasta_sha256"] == expected_sequence_sha
+    assert row["compressed_size_match"] is False
+    assert row["compressed_sha256_match"] is False
+    assert row["sequence_sha256_match"] is True
+
+
+def test_uncompressed_sequence_hash_mismatch_remains_invalid(tmp_path):
+    path = tmp_path / "GCA_3.4.fasta.gz"
+    fasta = b">contig\nACGT\n"
+    gzip_fasta(path, fasta)
+    row = preflight.inspect_accession(
+        "GCA_3.4",
+        [path],
+        "retrieved",
+        {
+            "size": str(path.stat().st_size),
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "fasta_sha256": hashlib.sha256(b">contig\nTGCA\n").hexdigest(),
+        },
+    )
+    assert row["input_integrity_status"] == "invalid"
+    assert row["verification_outcome"] == "sequence_sha256_mismatch"
+    assert row["sequence_sha256_match"] is False
+
+
+def test_sequence_verification_alone_does_not_pass_retrieval_completion_gate():
+    counts = {"compressed_mismatch_sequence_verified": 4093}
+    gate_args = {
+        "expected_accessions": 4093,
+        "retrieved_successes": 4093,
+        "files_found": 4093,
+        "duplicate_file_accessions": 0,
+        "input_integrity_counts": counts,
+        "duplicate_status_records": [],
+        "duplicate_inventory_records": [],
+        "unexpected_fastas": [],
+        "unlisted_fastas": [],
+        "unlisted_retrieval_logs": [],
+        "accounting_resolved": True,
+    }
+
+    assert preflight.retrieval_gate_passes(**gate_args)
+    assert not preflight.retrieval_gate_passes(
+        **{**gate_args, "retrieved_successes": 4092}
+    )
+    assert not preflight.retrieval_gate_passes(
+        **{**gate_args, "accounting_resolved": False}
+    )
 
 
 def test_unanchored_valid_fasta_is_not_marked_integrity_verified(tmp_path):
@@ -133,11 +247,12 @@ def test_preflight_retains_missing_accessions_and_reported_byte_discrepancy(tmp_
     baseline_results = tmp_path / "baseline-results.csv"
     write_csv(
         baseline_results,
-        ["accession", "outcome", "downloaded_bytes"],
+        ["accession", "outcome", "downloaded_bytes", "fasta_sha256"],
         [{
             "accession": "GCA_1.1",
             "outcome": "retrieved",
             "downloaded_bytes": "10",
+            "fasta_sha256": hashlib.sha256(fasta).hexdigest(),
         }],
     )
     baseline_inventory = tmp_path / "baseline-inventory.csv"
@@ -169,6 +284,8 @@ def test_preflight_retains_missing_accessions_and_reported_byte_discrepancy(tmp_
     rows = preflight.read_csv(output / "input_integrity.csv")[1]
     assert len(rows) == 2
     assert rows[0]["input_integrity_status"] == "integrity_verified"
+    assert rows[0]["verification_outcome"] == "compressed_and_sequence_verified"
+    assert rows[0]["recorded_fasta_sha256"] == rows[0]["fasta_sha256"]
     assert rows[1]["input_integrity_status"] == "missing"
     assert not report["retrieval_complete_and_reconciled"]
     assert report["unlisted_fasta_accessions"] == ["GCA_9.1"]
@@ -406,7 +523,7 @@ def test_duplicate_taxonomy_reference_ids_are_rejected(tmp_path):
 def test_taxonomy_tool_failures_are_counted_separately_from_qc(tmp_path):
     row = {
         "accession": "GCA_1.1",
-        "input_integrity_status": "integrity_verified",
+        "input_integrity_status": "compressed_mismatch_sequence_verified",
         "retrieval_status": "retrieved",
         "quast_status": "complete",
         "checkm2_status": "complete",
@@ -421,6 +538,7 @@ def test_taxonomy_tool_failures_are_counted_separately_from_qc(tmp_path):
     )
     assert summary["tool_execution_failures"] == 1
     assert summary["taxonomy_tool_execution_failures"] == 1
+    assert summary["compressed_mismatch_sequence_verified"] == 1
 
 
 def test_nonempty_output_without_run_manifest_is_not_reused(tmp_path):
@@ -483,8 +601,13 @@ def make_tool_inputs(tmp_path):
     return accession, row, reference_manifest, database, thresholds, args
 
 
-def test_completed_qc_chunk_resumes_without_rerunning_tools(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    "input_status",
+    ["integrity_verified", "compressed_mismatch_sequence_verified"],
+)
+def test_completed_qc_chunk_resumes_without_rerunning_tools(tmp_path, monkeypatch, input_status):
     accession, row, references, database, thresholds, args = make_tool_inputs(tmp_path)
+    row["input_integrity_status"] = input_status
     calls = []
 
     def fake_run_tool(command, cwd=None):

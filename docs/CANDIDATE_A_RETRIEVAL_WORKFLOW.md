@@ -69,10 +69,12 @@ All 25 attached compressed sizes are one byte larger than the accepted
 committed inventory (38,921,362 vs 38,921,337 total), and all retained-file
 and response-payload checksums differ. The logged uncompressed FASTA
 checksums, outcomes, HTTP status, and downloaded-byte counts match the
-accepted records. The archive has no FASTA payloads, so this difference
-cannot be resolved against actual Drive files here. Preserve the committed
-Batch 1 baseline; do not replace it with the attached records without
-researcher review.
+accepted records. Follow-up Colab results report all 25 observed compressed
+files are one byte larger and all 25 decompressed FASTA hashes match the
+recorded sequence hashes (0/25 mismatches). Preserve the committed Batch 1
+baseline and FASTAs; the preflight now records the compressed differences
+while recognizing a match to the independently recorded sequence hash. Rerun
+the updated preflight to persist accession-level outcomes.
 
 Run the record reconciliation from the repository root:
 

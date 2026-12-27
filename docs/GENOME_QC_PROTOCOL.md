@@ -23,8 +23,21 @@ runner's per-accession status/attempt records. It emits one
 Missing, retrieval-failed, malformed, duplicate-file, unverified, and
 checksum-verified inputs remain distinct. Duplicate files are not arbitrarily
 selected. A FASTA can enter QUAST/CheckM2/FastANI only after a successful
-retrieval record, an inventory checksum match, valid gzip, and valid nonempty
-FASTA parsing.
+retrieval record, valid gzip, valid nonempty FASTA parsing, and a match to the
+independently recorded uncompressed FASTA SHA-256. If the observed compressed
+size or SHA-256 differs from its inventory but the decompressed sequence hash
+matches, the row is explicitly `compressed_mismatch_sequence_verified`; the
+expected/observed compressed metadata and both sequence hashes remain in
+`input_integrity.csv`. Exact compressed and sequence matches are
+`integrity_verified`. A sequence-hash mismatch, corrupt gzip, or FASTA parse
+failure remains invalid. A missing sequence checksum, incomplete compressed
+inventory, or failed/missing retrieval record does not qualify as verified.
+
+The `retrieval_complete_and_reconciled` gate accepts either of the two
+sequence-verified input statuses, but independently still requires 4,093
+successful retrieval records, 4,093 discovered files, no duplicate/unlisted
+inputs or logs, and resolved retrieval accounting. Matching sequence hashes
+alone never clears this gate.
 
 The attached retrieval-evidence archive has been reconciled against the
 canonical 4,093-accession manifest. All 4,093 accession rows are unique and
@@ -53,14 +66,19 @@ logs satisfy those equations.
 
 The archive contains retrieval logs and manifests but no retained FASTA
 payloads, so none of its logged retained-file checksums, sizes, gzip streams,
-or sequences could be independently verified here. It also contains a second
-Batch 1 evidence set that differs from the accepted committed baseline:
-every attached compressed size is one byte larger, all 25 compressed and
-payload SHA-256 values differ, but all 25 recorded uncompressed FASTA
-SHA-256 values, response byte counts, outcomes, and HTTP statuses match.
-The accepted committed Batch 1 files were not replaced. This source
-discrepancy must be resolved against actual Drive files; the preflight uses
-the committed Batch 1 inventory and will leave any mismatch unverified.
+or sequences could be independently verified here. Subsequent Colab evidence
+reports all 25 Batch 1 observed compressed sizes are one byte larger than the
+accepted inventory and all 25 decompressed FASTA SHA-256 values match the
+independently recorded sequence hashes (0/25 mismatches). The updated
+preflight emits `compressed_mismatch_sequence_verified` with both expected
+and observed compressed metadata and sequence hashes for such rows; the
+reported Colab result must be reproduced with this version of the script.
+It also contains a second Batch 1 evidence set that differs from the accepted
+committed baseline: every attached compressed size is one byte larger, all 25
+compressed-file and compressed response-payload SHA-256 values differ, but all
+25 recorded uncompressed FASTA SHA-256 values, response byte counts, outcomes,
+and HTTP statuses match.
+The accepted committed Batch 1 files and baseline evidence are not replaced.
 Retrieval logs do not establish genome QC, taxonomy, AST-genome linkage,
 isolate identity, deduplication, or lineage validity.
 
@@ -68,13 +86,18 @@ isolate identity, deduplication, or lineage validity.
 
 ### Input integrity and basic FASTA metrics
 
-The preflight calculates compressed file bytes and SHA-256, verifies those
-values against the recorded inventory/status checksum, decodes gzip without
-repair, and parses ASCII FASTA. It records FASTA SHA-256, decompressed bytes,
-contigs, total bases, GC over canonical A/C/G/T bases, N50, and L50. Empty
+The preflight calculates compressed file bytes and SHA-256 and records their
+comparisons to the expected inventory values; it independently verifies the
+decompressed FASTA SHA-256 against its retrieval record, decodes gzip without
+repair, and parses ASCII FASTA. It records expected and observed FASTA hashes,
+decompressed bytes, contigs, total bases, GC over canonical A/C/G/T bases,
+N50, and L50. Empty
 headers/sequences, sequence-before-header, unsupported characters, malformed
-gzip, missing files, duplicate filenames, and checksum mismatches are logged
-as input errors. Original files are read-only inputs.
+gzip, missing files, duplicate filenames, and uncompressed sequence-hash
+mismatches are logged as input errors. A compressed checksum or size
+difference alone is not treated as sequence corruption when the independent
+sequence hash matches; it remains explicit as a separate status. Original
+files are read-only inputs.
 
 ### QUAST
 
