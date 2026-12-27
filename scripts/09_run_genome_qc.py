@@ -256,6 +256,7 @@ def verify_reference_manifest(path):
         actual = sha256_file(fasta)
         if actual.lower() != row["sha256"].strip().lower():
             raise ValueError(f"taxonomy reference SHA-256 mismatch: {fasta}")
+        preflight.parse_fasta(fasta.read_bytes())
         if str(fasta.resolve()) in seen_paths:
             raise ValueError(f"duplicate taxonomy reference path: {fasta}")
         seen_paths.add(str(fasta.resolve()))

@@ -126,6 +126,26 @@ one non-*E. coli* comparator. ANI and query-fragment alignment fraction are
 preserved along with the best reference. Proposed values are defaults only;
 the reference panel's composition and provenance must be reviewed.
 
+`scripts/10_prepare_taxonomy_references.py` acquires only versioned RefSeq
+assemblies listed in a researcher-curated panel CSV, verifies the accession
+and organism against NCBI Datasets assembly reports, validates each FASTA, and
+records SHA-256 and source metadata. Reference files belong outside Git under
+the Drive project root. The planned panel has multiple diverse *E. coli*
+strains, close non-*E. coli* relatives, and broader comparators. Shigella is
+kept in a separate contextual role because its taxonomy/phylogeny is closely
+intertwined with *E. coli*; it must not be interpreted as a simple
+non-*E. coli* species negative. This finite panel samples named comparator
+assemblies only: the nearest panel hit is not an exhaustive species
+classification or independent confirmation of taxonomy.
+
+No assembly accession is included as selected in the current repository:
+NCBI host lookup was unavailable while this workflow was implemented.
+Consequently no accession/species pair or genome checksum is asserted here.
+The reference panel must remain unpopulated until the researcher can verify
+the candidate assembly records in NCBI and run the preparation command in the
+execution guide. This does not change the 95% ANI or 0.65 query-fragment
+fraction operational defaults.
+
 An ANI hit is labeled `taxonomy_confirmed_candidate`, not a final taxonomic
 determination. Missing/no-hit/weak-alignment results remain
 `taxonomy_unresolved`; a strong best hit to a non-*E. coli* comparator is

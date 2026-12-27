@@ -1,14 +1,14 @@
 {
   "manifest_version": 1,
-  "generated_at_utc": "2026-12-27T17:17:24Z",
+  "generated_at_utc": "2026-12-27T18:35:17Z",
   "repository_relative_paths": true,
   "manifest_self_hash": "omitted to avoid recursive self-reference",
   "artifacts": [
     {
       "relative_path": "README.md",
       "description": "Repository stage, Candidate A retrieval evidence, QC workflow, and next gates",
-      "sha256": "3c2514024b80c4ed1b75c6d148990fb3ab4a4f9ee06a3bd03d3e173d69f7e190",
-      "size_bytes": 22599,
+      "sha256": "5f6d6c9cfb4a2db3071c681716b375ced0ad2274182f61356faa8b389ba9f2e7",
+      "size_bytes": 23477,
       "type": "documentation"
     },
     {
@@ -23,6 +23,13 @@
       "description": "Unchanged pre-specified study configuration used to define provisional pairs",
       "sha256": "d5c18a7781a16e428b6fcbca179f1c026a5a689eec9f04fdb341e671a506d2df",
       "size_bytes": 1532,
+      "type": "configuration"
+    },
+    {
+      "relative_path": "configs/taxonomy_reference_panel.example.csv",
+      "description": "Header-only input schema for researcher-curated NCBI RefSeq taxonomy references",
+      "sha256": "75f0529388c7ec6190f6d60ef5e5480dd3a05c7a3d6f2bba04e2562703583f17",
+      "size_bytes": 52,
       "type": "configuration"
     },
     {
@@ -83,16 +90,16 @@
     },
     {
       "relative_path": "docs/GENOME_QC_EXECUTION_GUIDE.md",
-      "description": "Colab and Drive setup, preflight, smoke, resume, and full QC execution guide",
-      "sha256": "db215b9e69b9d635146ec2e5a152645d20eb0fbe186020cdc057c37cfc147898",
-      "size_bytes": 13606,
+      "description": "Colab and Drive setup, preflight, NCBI RefSeq reference preparation, smoke, resume, and full QC execution guide",
+      "sha256": "09b03bb18a25362753d4c4f0e8f7c3daf15cde5b73bc5abc47205f27392e4cc4",
+      "size_bytes": 18170,
       "type": "documentation"
     },
     {
       "relative_path": "docs/GENOME_QC_PROTOCOL.md",
-      "description": "Candidate A technical genome QC methods, gates, statuses, and scientific boundaries",
-      "sha256": "ed4303af926c6b2e783bc3c5469e1c71ea8a83565bae964c472c83da7c7f30dc",
-      "size_bytes": 9290,
+      "description": "Candidate A technical genome QC methods, gates, taxonomy-panel provenance, and scientific boundaries",
+      "sha256": "62630cd4e67ba5c9e7a2395db7f5f789b504e2dcafe73291583960d2e9ddb757",
+      "size_bytes": 10570,
       "type": "documentation"
     },
     {
@@ -1511,9 +1518,16 @@
     },
     {
       "relative_path": "scripts/09_run_genome_qc.py",
-      "description": "Resumable QUAST, CheckM2, and FastANI Candidate A genome QC pipeline",
-      "sha256": "685bb5823ec09ef6a234e2e5d3b8ed7d31944368a8e5a4bfa715030cde2f2c99",
-      "size_bytes": 56408,
+      "description": "Resumable QUAST, CheckM2, and FastANI Candidate A genome QC pipeline with FASTA manifest validation",
+      "sha256": "b56b8337160e2a03406b08d8f0e19f8c88dfb1b3c79672595379974875576ca1",
+      "size_bytes": 56458,
+      "type": "code"
+    },
+    {
+      "relative_path": "scripts/10_prepare_taxonomy_references.py",
+      "description": "Acquire and checksum-verify researcher-selected NCBI RefSeq FASTA references outside Git",
+      "sha256": "82808d76a042df143ec11e616bb91134b84ff5cb8ff6d32c1a17d18dc86a2e5b",
+      "size_bytes": 14645,
       "type": "code"
     },
     {
@@ -1563,6 +1577,13 @@
       "description": "Synthetic tests for genome QC input integrity, resume, storage, thresholds, and taxonomy",
       "sha256": "4ec728a8b919899987ee344665f580765da77ddc48379cc6cac2fea019ec0560",
       "size_bytes": 28699,
+      "type": "code"
+    },
+    {
+      "relative_path": "tests/test_taxonomy_reference_panel.py",
+      "description": "Offline tests for NCBI metadata validation, reference acquisition, resume checksums, FASTAs, and FastANI manifest compatibility",
+      "sha256": "730b861f7b0c9d9c2f1e60cdb9ffbf0baf33e7524fbcd22f1ec09d2676449853",
+      "size_bytes": 8087,
       "type": "code"
     },
     {

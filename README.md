@@ -300,6 +300,20 @@ accounting. The execution guide documents outputs under
 `results/genome_qc/{preflight,smoke,full}/`, database/resource constraints,
 and unresolved scientific decisions.
 
+Reference acquisition is implemented in
+`scripts/10_prepare_taxonomy_references.py`. It checks versioned RefSeq
+accessions and species against the live NCBI Datasets assembly report, obtains
+only the selected genome FASTAs, validates FASTA and SHA-256 on download and
+resume, and writes the existing FastANI manifest plus an NCBI provenance
+record outside Git under the Drive project root. The selection input is
+researcher-curated and must include diverse *E. coli*, at least two distinct
+close-relative species, and at least two broader comparators; Shigella is
+recorded separately and cannot satisfy the non-*E. coli* comparator
+requirement. The current environment could not resolve NCBI hosts, so no
+accessions or checksums have been asserted or added; use the preparation
+instructions in the execution guide from Colab to verify and acquire the
+panel before taxonomy QC.
+
 To reproduce the input-only preflight in Colab after mounting Drive and
 cloning `main` (this does not run QC):
 

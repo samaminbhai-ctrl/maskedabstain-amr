@@ -138,17 +138,17 @@ database download is separate and potentially storage-intensive:
 ```
 
 Use the actual `.dmnd` path returned by `find`. Reuse it; do not download it
-once per chunk. Store reference FASTAs and a completed
-`configs/taxonomy_references.example.csv`-formatted manifest in Drive. Each
-manifest row must give a reference ID/accession, species, source/release,
-reference SHA-256, and actual FASTA path. The example file has only a header;
-it contains no invented reference data.
+once per chunk. Prepare and verify the reference FASTAs and manifest in Drive
+using the workflow below before running taxonomy preflight.
 
 ## Retrieval/input/tool preflight
 
 Use the verified retrieval roots. The preflight performs input discovery and
 integrity checks only; it does not run QUAST, CheckM2, FastANI, download
 genomes, or change FASTAs:
+
+Prepare the NCBI reference panel in the following section before running this
+command, because preflight also validates the reference manifest.
 
 ```bash
 !mamba run -n candidate-a-qc python scripts/08_genome_qc_preflight.py \
@@ -159,7 +159,7 @@ genomes, or change FASTAs:
   --baseline-attempts results/candidate_a_retrieval/batch-01/endpoint_attempts.csv \
   --baseline-inventory results/candidate_a_retrieval/batch-01/fasta_inventory.csv \
   --checkm2-database /content/drive/MyDrive/maskedabstain-amr/checkm2_database/CheckM2_database/uniref100.KO.1.dmnd \
-  --reference-manifest /content/drive/MyDrive/maskedabstain-amr/taxonomy_references.csv \
+  --reference-manifest /content/drive/MyDrive/maskedabstain-amr/taxonomy_references/taxonomy_references.csv \
   --output-dir /content/drive/MyDrive/maskedabstain-amr/results/genome_qc/preflight \
   --chunk-size 100
 ```
@@ -171,6 +171,84 @@ verification outcome, duplicate/missing/invalid status, tool versions,
 database bytes, reference verification, and independent payload-byte
 accounting. Exit status 2 means the retrieval gate did not pass. Review the
 report before proceeding.
+
+## Prepare the NCBI RefSeq taxonomy panel
+
+The FastANI manifest uses the existing columns
+`reference_id,species,source,version,sha256,fasta_path`; the acquisition script
+adds assembly accession/version, NCBI tax ID, RefSeq category, assembly level,
+retrieval timestamp, selection role/rationale, and an NCBI assembly URL.
+Individual FASTAs are stored only under
+`/content/drive/MyDrive/maskedabstain-amr/taxonomy_references/fastas/`, never
+in Git. The provenance JSON retains the NCBI Datasets assembly reports and
+download URLs. A checkpoint enables checksum-verified resume; a changed or
+untracked cached FASTA stops rather than being silently replaced.
+
+Panel role/count requirements enforced by the script:
+
+- at least three versioned RefSeq *E. coli* assemblies;
+- at least two distinct non-*E. coli*, close-relative species;
+- at least two distinct broader comparator species;
+- Shigella may be included only with role `shigella_context`. Shigella taxa are
+  evolutionarily and taxonomically intertwined with *E. coli*, so they are
+  not treated as a straightforward non-*E. coli* species comparator and do
+  not satisfy either comparator count.
+
+The script requires a nonempty selection rationale for each row. Researchers
+must review that rationale and the NCBI assembly metadata to ensure the
+*E. coli* set is genuinely diverse and the comparator roles are appropriate;
+the script does not infer phylogeny or select references automatically.
+
+The assembly accessions and expected species in the panel CSV are selection
+inputs, not evidence by themselves. The script independently checks each
+versioned RefSeq accession and species against NCBI Datasets v2 metadata before
+downloading its genome FASTA. The authoritative endpoints are
+`https://api.ncbi.nlm.nih.gov/datasets/v2/genome/accession/{accession}/dataset_report`
+and
+`https://api.ncbi.nlm.nih.gov/datasets/v2/genome/accession/{accession}/download?include_annotation_type=GENOME_FASTA`.
+The resulting SHA-256 is stored in the manifest and provenance record and is
+rechecked on resume and by the QC pipeline. RefSeq reference/representative
+designation and assembly level are preserved as metadata for review; a finite
+panel is not an exhaustive taxonomic database, and nearest-reference status
+alone cannot establish species identity.
+
+**No accession has been selected in this repository yet.** NCBI host lookup
+was unavailable during implementation, so no accession, species assignment,
+or checksum is asserted without source verification. The example panel file
+is intentionally header-only. Before running the following command, prepare
+`taxonomy_reference_panel.csv` with the four columns
+`accession,expected_species,role,selection_rationale`, using exact, current
+NCBI RefSeq assembly records and a documented rationale for each strain.
+Exclude any candidate whose version/species cannot be independently checked.
+The current lack of an NCBI-verified selection is a blocker to the taxonomy
+stage; the command does not choose references on the researcher's behalf.
+
+From Colab after mounting Drive and cloning the repository, create and fill
+the selection CSV in the Drive project root, then run:
+
+```bash
+!df -h /content/drive
+!mamba run -n candidate-a-qc python scripts/10_prepare_taxonomy_references.py \
+  --panel-csv /content/drive/MyDrive/maskedabstain-amr/taxonomy_reference_panel.csv \
+  --output-dir /content/drive/MyDrive/maskedabstain-amr/taxonomy_references \
+  --minimum-free-bytes 50000000
+!du -sh /content/drive/MyDrive/maskedabstain-amr/taxonomy_references
+!sha256sum /content/drive/MyDrive/maskedabstain-amr/taxonomy_references/fastas/*.fna
+```
+
+The configured 50 MB is a free-space check before each selected-genome
+download; choose a higher reserve if appropriate for Drive. The API ZIP is
+temporary (one reference at a time); only selected uncompressed FASTAs,
+manifest, provenance, and resume checkpoint remain in Drive. Expected outputs
+are `taxonomy_references/taxonomy_references.csv`,
+`taxonomy_references/taxonomy_references.provenance.json`,
+`taxonomy_references/taxonomy_references.checkpoint.json`, and one
+`fastas/<GCF_accession.version>_genomic.fna` per selected assembly. Review the
+provenance record and manifest species/roles before substituting this manifest
+in the preflight and later FastANI commands.
+The total Drive requirement depends on the selected assemblies' actual FASTA
+sizes and is not known until NCBI returns them; the `du` command above reports
+the retained size, while the temporary ZIP uses Colab's local temporary disk.
 
 ### Byte-accounting review
 
@@ -201,7 +279,7 @@ results cannot be mistaken for the full run:
   --input-integrity /content/drive/MyDrive/maskedabstain-amr/results/genome_qc/preflight/input_integrity.csv \
   --preflight-report /content/drive/MyDrive/maskedabstain-amr/results/genome_qc/preflight/preflight_report.json \
   --checkm2-database /content/drive/MyDrive/maskedabstain-amr/checkm2_database/CheckM2_database/uniref100.KO.1.dmnd \
-  --reference-manifest /content/drive/MyDrive/maskedabstain-amr/taxonomy_references.csv \
+  --reference-manifest /content/drive/MyDrive/maskedabstain-amr/taxonomy_references/taxonomy_references.csv \
   --thresholds-json configs/genome_qc_thresholds.json \
   --output-dir /content/drive/MyDrive/maskedabstain-amr/results/genome_qc/smoke \
   --temp-dir /content/candidate-a-genome-qc-tmp \
@@ -233,7 +311,7 @@ initially empty output directory:
   --preflight-report /content/drive/MyDrive/maskedabstain-amr/results/genome_qc/preflight/preflight_report.json \
   --checkm2-database /content/drive/MyDrive/maskedabstain-amr/checkm2_database/CheckM2_database/uniref100.KO.1.dmnd \
   --checkm2-database-metadata /content/drive/MyDrive/maskedabstain-amr/checkm2_database/database_metadata.json \
-  --reference-manifest /content/drive/MyDrive/maskedabstain-amr/taxonomy_references.csv \
+  --reference-manifest /content/drive/MyDrive/maskedabstain-amr/taxonomy_references/taxonomy_references.csv \
   --thresholds-json configs/genome_qc_thresholds.json \
   --output-dir /content/drive/MyDrive/maskedabstain-amr/results/genome_qc/full \
   --temp-dir /content/candidate-a-genome-qc-tmp \
