@@ -45,4 +45,21 @@
   copied or changed. Size: 8,666,443 bytes; SHA-256:
   `ee029e95d11985925ea31efecc18b0c1b7d02c06f01b177d8bf345454cd75d62`.
 - The exact-filter pair inspection and the censored-MIC analysis completed. The source parquet is not included in the repository.
-- Neither pair nor phenotype view was selected. Genome retrieval/QC, AST-genome linkage, lineage feasibility, and D-010 remain open.
+- Neither pair nor phenotype view was selected. QC, AST-genome linkage,
+  lineage feasibility, and D-010 remain open.
+
+## Update 2026-12-27
+- The attached Candidate A retrieval-evidence archive reconciles 25 Batch 1
+  plus 4,068 remaining accessions to the 4,093-row canonical manifest with
+  zero duplicate, failed, or unverified accession rows. The
+  `retrieval_evidence_summary.json` records the archive SHA-256, accession
+  coverage, and the definitions that explain the two byte totals.
+- The archive contains logs and checksums, not FASTA payloads. Consequently,
+  the retained-file hashes/sizes have not been independently checked against
+  actual Drive files; genome QC, taxonomic confirmation, AST-genome linkage,
+  isolate identity/deduplication, and lineage validation remain open.
+- The attached archive's second Batch 1 inventory differs from the accepted
+  committed baseline for all 25 compressed files (one byte larger per file
+  and different compressed/payload checksums, but matching logged
+  uncompressed FASTA checksums). The committed baseline is preserved; resolve
+  the Drive-file identity before marking any Batch 1 file integrity verified.

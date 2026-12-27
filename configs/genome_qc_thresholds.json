@@ -1,0 +1,22 @@
+{
+  "status": "proposed_operational_candidates_not_researcher_approved",
+  "completeness_pass": 95.0,
+  "contamination_pass": 5.0,
+  "completeness_fail_below": 90.0,
+  "contamination_fail_above": 10.0,
+  "minimum_assembly_length": null,
+  "maximum_assembly_length": null,
+  "maximum_contigs": null,
+  "taxonomy_ani": 95.0,
+  "taxonomy_min_query_fraction": 0.65,
+  "threshold_sensitivity_completeness": [
+    90.0,
+    95.0,
+    98.0
+  ],
+  "threshold_sensitivity_contamination": [
+    2.0,
+    5.0,
+    10.0
+  ]
+}

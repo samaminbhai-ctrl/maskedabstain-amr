@@ -4,11 +4,13 @@
 combined abstention rules on a **coverage vs very-major-error (VME)** curve under **lineage-aware** evaluation, with geographic holdout
 kept as a separate, proxy analysis. This is not claimed to be the first AMR predictor with abstention (decision D-007).
 
-Status: **Stage 1 is complete. Candidate A is a provisional working target
-(E. coli–ciprofloxacin, view A/raw CLSI) pending genome linkage,
-deduplication, QC and lineage clearance. No final pair/view decision or
-D-010 change has been made; no prediction, abstention, or Stage 3 experiment
-has begun.**
+Status: **Stage 1 is complete. Candidate A remains provisional
+(E. coli–ciprofloxacin, view A/raw CLSI). The attached 2026-12-27 retrieval
+logs reconcile to all 4,093 canonical accessions, but the FASTA payloads are
+not present in this checkout and their Drive copies have not passed this
+pipeline's integrity preflight. Genome QC has not run. No final pair/view
+decision or D-010 change has been made; no prediction, abstention, or Stage 3
+experiment has begun.**
 
 ## Research question (D-007)
 Does genomic distance provide additional value beyond prediction confidence in reducing very major errors (VME) under lineage-aware
@@ -33,10 +35,14 @@ distance-based abstention will outperform it. The VME budget is provisional (`do
   payload/FASTA SHA-256 values. The corresponding FASTA payloads are not
   persisted here. This result establishes preliminary network/retrieval
   evidence only; it does not perform QC or validate AST-genome linkage.
-- **Open blockers:** D-010 label choice and historical inference provenance,
-  genome retrieval and approved QC, AST-genome linkage and isolate
-  deduplication, and lineage counts/held-out class support. The EUCAST
-  censored-ciprofloxacin concern is unresolved, not a confirmed Portal bug.
+- **Open blockers:** reconcile the alternate Batch 1 checksums in the attached
+  archive with the accepted committed baseline and actual Drive files; run
+  checksum/gzip/FASTA integrity preflight on the actual 4,093 FASTAs; review
+  QC thresholds and taxonomy references; then validate AST-genome linkage,
+  isolate identity/deduplication, and lineage counts/held-out class support.
+  D-010 label choice and historical inference provenance also remain open.
+  The EUCAST censored-ciprofloxacin concern is unresolved, not a confirmed
+  Portal bug.
 
 ## Pairs (provisional, D-001)
 - *Escherichia coli* – ciprofloxacin (primary)
@@ -108,10 +114,12 @@ listed in `candidate_a_12_probe_overlap.csv`. The workspace probe produced
 no FASTA files and no QC results. The Colab archive independently records
 12/12 retrievals, HTTP 200, 19,235,302 downloaded bytes, 12 valid parsed
 FASTAs and 12 unique payload/FASTA hashes. Its FASTA payloads are not
-persisted and no QC or AST-genome linkage was performed. The complete
-4,093-accession list is
-available for future controlled retrieval, but full retrieval has not been
-attempted and no genome/QC/lineage gate is closed.
+persisted. The later retrieval-log archive is summarized in
+`results/candidate_a_retrieval/retrieval_evidence_summary.json`: status rows
+cover all 4,093 canonical accessions with zero logged failures or duplicate
+rows, but the archive contains no genome FASTA payloads. Retrieval evidence
+does not close QC, taxonomic, AST-genome linkage, isolate-identity, or lineage
+gates.
 
 ## Reproducibility and next steps
 
@@ -158,11 +166,10 @@ retry limit, not an observed retry count; the endpoint log has one request row
 per accession. No genome QC thresholds, AST-genome linkage, deduplication, or
 lineage analysis were performed.
 
-The no-network preflight records 164 batches of 25 and mean-payload
+The no-network preflight records 164 batches of 25 and a mean-payload
 extrapolation of 6,560,840,924 bytes (about 6.11 GiB) for all 4,093 listed
 assemblies. See `results/candidate_a_retrieval_preflight.json`. This is not a
-storage reservation because draft FASTA/gzip sizes and failure payloads remain
-unknown.
+storage reservation.
 
 Batch 1's zero logged failures and 38.9 MB retained footprint support
 continuing retrieval, but do not guarantee storage needs for all accessions.
@@ -171,16 +178,44 @@ preflight before each chunk. The 12-accession payload extrapolation and
 Batch 1 retained-FASTA sizes are different quantities and must not be treated
 as a full-run storage guarantee.
 
-### Automated remaining-accession retrieval in Colab
+### Completed remaining-accession retrieval evidence
 
-The bulk runner processes all 4,068 accessions after the accepted Batch 1 in
-deterministic chunks of 100 (41 chunks). It reads the canonical accession list
-and the committed Batch 1 manifest/results/inventory, verifies the 25 existing
-Batch 1 FASTAs at their original Drive path, excludes those accessions, and
-never writes into the Batch 1 directory. It checks mounted-Drive available
-space before each chunk against twice the largest Batch 1 retained FASTA size
-per pending accession; it stops before retrieval if space cannot be read or
-does not meet that estimate.
+The attached 2026-12-27 archive includes all 41 remaining-chunk status,
+attempt, and chunk-manifest records. In canonical order, 25 Batch 1 rows plus
+4,068 remaining rows cover the 4,093 unique accession manifest exactly:
+4,093 logged retrieved, zero failed, zero unverified, zero missing, and zero
+duplicate accession rows. The remaining set has 4,068 successful HTTP 200
+attempt records; one final status row is `recovered_existing_file` with no
+new HTTP response, and its matching earlier attempt is HTTP 200 with the same
+FASTA checksum. These are log-level findings only.
+
+The archive has no `.fasta.gz` payloads. Its logged compressed-file checksums
+and sizes therefore cannot be rehashed here. It also contains a second set of
+Batch 1 records: all 25 attached retained-file sizes are one byte larger than
+the accepted committed inventory (38,921,362 vs 38,921,337 bytes), all 25
+compressed checksums differ, and all 25 payload checksums differ, although
+the recorded uncompressed FASTA checksums, retrieval outcomes, HTTP statuses,
+and response byte counts match. Keep the accepted committed Batch 1 evidence
+unchanged; resolve which actual Drive files correspond to that baseline
+before treating them as integrity verified.
+
+The byte totals are not interchangeable. The bulk manifest sums remaining
+endpoint-attempt bytes (6,295,857,639), while the combined accession-result
+rows sum Batch 1 plus final remaining statuses (6,332,130,705). The recovered
+accession has 1,537,708 bytes in its successful attempt but zero in its final
+status row; the bulk-manifest counter also excludes Batch 1's 37,810,774
+bytes. These definitions exactly explain the 36,273,066-byte difference.
+Both original totals are preserved in the JSON evidence summary and preflight
+report.
+
+### Automated retrieval workflow (historical run/resume instructions)
+
+The bulk runner processes the 4,068 accessions after Batch 1 in deterministic
+chunks of 100 (41 chunks). The command below is retained for reproducibility
+and safe resume only; do not rerun retrieval unless the Drive state has been
+checked. It reads the canonical accession list and committed Batch 1
+records, excludes those 25 accessions, and never writes into the Batch 1
+directory. It preflights Drive space before each chunk.
 
 In a fresh Colab runtime, mount Drive and clone the latest `main`:
 
@@ -224,10 +259,32 @@ Transient network/timeout/HTTP 429/5xx failures are retried with backoff and
 remain visible in the status and attempt logs. A storage-blocked run exits
 before starting that chunk; rerun after freeing or adding Drive space.
 
-The run performs retrieval-integrity checks only: gzip decoding, FASTA header
+The retrieval run performs retrieval-integrity checks only: gzip decoding, FASTA header
 and nonempty-sequence parsing, file byte size, and SHA-256. It does not perform
 genome QC, taxonomic verification, AST-genome linkage, isolate deduplication,
 or lineage validation. The stored FASTAs and logs remain outside Git.
+
+### Candidate A genome QC (implemented, not run)
+
+The resumable QC pipeline is for technical assembly integrity/statistics,
+CheckM2 completeness/contamination, and FastANI comparison against a
+researcher-supplied reference panel. Its proposed threshold defaults are
+unapproved; QC candidate statuses do not establish AST-isolate identity,
+linkage, deduplication, or lineage validity. No model or AMR prediction stage
+is included.
+
+The code is `scripts/08_genome_qc_preflight.py` and
+`scripts/09_run_genome_qc.py`; focused synthetic tests are in
+`tests/test_genome_qc_pipeline.py`. Colab commands and their Drive layout are
+documented in [`docs/GENOME_QC_EXECUTION_GUIDE.md`](docs/GENOME_QC_EXECUTION_GUIDE.md),
+including Drive mount/clone, Mamba installation, CheckM2 database setup,
+input preflight, a three-genome smoke run, full execution, and resume with the
+same output directory. The preflight emits one row per expected accession
+and blocks full QC unless each FASTA matches its logged compressed and
+uncompressed checksums, passes gzip/FASTA parsing, and retrieval accounting
+reconciles. The execution guide also documents outputs under
+`results/genome_qc/{preflight,smoke,full}/`, database/resource constraints,
+and unresolved scientific decisions.
 
 To reproduce the evidence reconciliation locally (after transferring the
 four small Batch 1 records and preserving the retained FASTAs outside Git):
@@ -318,8 +375,10 @@ The current workspace-only result is in
 `results/stage2_assembly_probe_2026-12-26_workspace/`; Colab network status
 remains unknown until that runtime runs the probe.
 
-After retrieval, the next checks are to approve QC and linkage/deduplication
-rules, resolve D-010, and measure lineage and held-out class support. **Human
-approval is still required for the final pair/view decision.** Do not begin
-model development or Stage 3 before that approval and closure of the
-feasibility blockers.
+Next, supply/access the actual Drive FASTAs and retrieval tree, resolve the
+Batch 1 checksum discrepancy without replacing the accepted baseline, and run
+preflight. Then review/approve QC and taxonomy criteria, validate
+AST-genome linkage and isolate deduplication, resolve D-010, and measure
+lineage and held-out class support. **Human approval is still required for
+the final pair/view decision.** Do not begin model development or Stage 3
+before those gates close.

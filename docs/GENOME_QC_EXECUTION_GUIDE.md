@@ -1,0 +1,266 @@
+# Candidate A genome QC execution guide
+
+## Current evidence and gate
+
+The attached retrieval-evidence archive has been reconciled against the
+canonical 4,093-accession manifest: 25 Batch 1 plus 4,068 remaining accessions
+are recorded retrieved, with no missing, failed, unverified, or duplicate
+accession rows. Its detailed machine-readable summary is
+`results/candidate_a_retrieval/retrieval_evidence_summary.json`. The archive
+contains no FASTA payloads. Therefore its logged retained-file sizes and
+checksums have not been compared with actual Drive files, and no FASTA has
+passed this QC pipeline's input-integrity preflight.
+
+The archive's Batch 1 records are not byte-identical to the accepted committed
+baseline. All 25 attached compressed files are logged as one byte larger
+(38,921,362 bytes total vs 38,921,337 committed), with different compressed
+and response-payload checksums. The recorded uncompressed FASTA checksums,
+HTTP results, accession outcomes, and response byte counts match. Do not
+replace the accepted Batch 1 evidence or assume which compressed payloads
+remain in Drive; preflight uses the committed baseline hashes and will flag
+any mismatch as invalid/unverified.
+
+The apparent 36,273,066-byte difference is explained by counter scope. The
+bulk manifest counts 6,295,857,639 bytes of endpoint attempts for the
+remaining accessions only. Their final per-accession status rows sum to
+6,294,319,931; the 1,537,708-byte gap is a prior successful attempt for the
+single `recovered_existing_file` row, whose final status records zero new
+download bytes. Adding Batch 1's 37,810,774 bytes to final status rows yields
+6,332,130,705. Thus manifest minus combined accession rows is
+1,537,708 - 37,810,774 = -36,273,066 bytes. The preflight reports both totals
+and marks accounting reconciled only when the source manifests/statuses/
+attempts satisfy these equations.
+
+## Drive layout expected
+
+The preflight recursively discovers files under `candidate_a_fastas/`, so it
+supports the established structure:
+
+```text
+candidate_a_fastas/
+  batch-01/
+  remaining/
+    chunk-001/
+    ...
+    chunk-041/
+candidate_a_retrieval/
+  remaining-chunk-100/
+    run_manifest.json
+    chunk-001/
+      accession_status.csv
+      endpoint_attempts.csv
+      chunk_manifest.json
+    ...
+results/genome_qc/
+  preflight/
+  smoke/
+  full/
+```
+
+The actual final Drive tree is not present in this repository; the CLI takes
+the Drive roots as arguments rather than assuming these subdirectories exist.
+
+## Dependencies and resource notes
+
+Required at execution time:
+
+- QUAST (`quast.py`) for assembly statistics;
+- CheckM2 (`checkm2`) and its external DIAMOND database;
+- FastANI (`fastANI`) plus a researcher-curated, checksum-verified reference
+  FASTA panel containing *E. coli* and non-*E. coli* comparators.
+
+The scripts use Python's standard library. The repository test suite requires
+pytest, but the QC run itself does not install Python dependencies. The
+upstream CheckM2 README recommends Conda/Mamba and states that its DIAMOND
+database must be downloaded separately (`checkm2 database --download`). The
+actual database size varies by installed database/release and is not stated
+here as a guessed constant; preflight measures the provided database bytes.
+Cache the database once in Drive and reuse it across runtime sessions.
+
+GTDB-Tk is optional and not required for species confirmation in this
+pipeline. Its release-specific taxonomy database and Colab storage/runtime
+requirements have not been tested here; the preflight records whether
+`gtdbtk` is installed. FastANI's runtime and confidence depend on the
+reference panel, which is not bundled.
+
+A smoke run uses three integrity-verified assemblies, a 25-genome default QC
+chunk, two threads, and a 2 GB local temporary-space reserve. Before every
+chunk the runner requires free temporary storage of at least twice the
+uncompressed FASTA bytes in that chunk plus the configured reserve, and at
+least 1 GB of reported free Drive space by default. Both reserves are
+configurable CLI parameters. Drive free-space and CheckM2 database size are
+measured in preflight. Google Drive's mounted filesystem may not reflect
+account quota precisely; inspect Drive quota independently before running.
+The accepted Batch 1 inventory's mean (~1.56 MB per file) extrapolates to
+roughly 6.37 GB for 4,093 retained FASTAs, an early small-sample estimate.
+The later retrieval logs record 6,520,061,467 compressed bytes across all
+4,093 accessions (about 6.07 GiB); these sizes still need comparison with
+actual Drive files. The 6.30/6.33 GB download counters are different payload
+accounting scopes, not retained FASTA or CheckM2 database sizes.
+
+## Colab preparation
+
+Mount Drive and clone the current repository:
+
+```python
+from google.colab import drive
+drive.mount("/content/drive")
+```
+
+```bash
+%cd /content
+!git clone --depth 1 --branch main https://github.com/sumaiyaamin/maskedabstain-amr.git
+%cd /content/maskedabstain-amr
+!git rev-parse HEAD
+```
+
+Install tools in a separate Conda/Mamba environment where available (these
+installation commands have not been executed or validated in this agent
+environment):
+
+```bash
+!mamba create -y -n candidate-a-qc -c conda-forge -c bioconda python=3.11 quast checkm2 fastani
+```
+
+If Colab does not provide `mamba`, install a supported Conda/Mamba bootstrap
+first and restart the runtime as required by that installer. Do not mix
+unreviewed packages into the existing Colab Python environment. CheckM2's
+database download is separate and potentially storage-intensive:
+
+```bash
+!mamba run -n candidate-a-qc checkm2 database --download --path /content/drive/MyDrive/maskedabstain-amr/checkm2_database
+!find /content/drive/MyDrive/maskedabstain-amr/checkm2_database -type f -name '*.dmnd' -print
+!du -sh /content/drive/MyDrive/maskedabstain-amr/checkm2_database
+!df -h /content/drive
+```
+
+Use the actual `.dmnd` path returned by `find`. Reuse it; do not download it
+once per chunk. Store reference FASTAs and a completed
+`configs/taxonomy_references.example.csv`-formatted manifest in Drive. Each
+manifest row must give a reference ID/accession, species, source/release,
+reference SHA-256, and actual FASTA path. The example file has only a header;
+it contains no invented reference data.
+
+## Retrieval/input/tool preflight
+
+Use the verified retrieval roots. The preflight performs input discovery and
+integrity checks only; it does not run QUAST, CheckM2, FastANI, download
+genomes, or change FASTAs:
+
+```bash
+!mamba run -n candidate-a-qc python scripts/08_genome_qc_preflight.py \
+  --accessions-file results/candidate_a_genome_readiness/candidate_a_unique_assemblies.csv \
+  --fasta-root /content/drive/MyDrive/maskedabstain-amr/candidate_a_fastas \
+  --retrieval-root /content/drive/MyDrive/maskedabstain-amr/candidate_a_retrieval \
+  --baseline-results results/candidate_a_retrieval/batch-01/accession_results.csv \
+  --baseline-attempts results/candidate_a_retrieval/batch-01/endpoint_attempts.csv \
+  --baseline-inventory results/candidate_a_retrieval/batch-01/fasta_inventory.csv \
+  --checkm2-database /content/drive/MyDrive/maskedabstain-amr/checkm2_database/CheckM2_database/uniref100.KO.1.dmnd \
+  --reference-manifest /content/drive/MyDrive/maskedabstain-amr/taxonomy_references.csv \
+  --output-dir /content/drive/MyDrive/maskedabstain-amr/results/genome_qc/preflight \
+  --chunk-size 100
+```
+
+Expected outputs include the one-row-per-accession `input_integrity.csv` and
+`preflight_report.json`, with file presence/checksums, duplicate/missing/
+invalid status, tool versions, database bytes, reference verification, and
+independent payload-byte accounting. Exit status 2 means the retrieval gate
+did not pass. Review the report before proceeding.
+
+### Byte-accounting review
+
+The supplied archive's two aggregate counters are reconciled from their
+underlying files as described above; do not edit the source totals or create
+a manual review file for this known case. Preflight independently compares
+the bulk manifest to the endpoint-attempt sum, Batch 1 results to Batch 1
+attempts, and recovered-file statuses to matching successful attempts. It
+reports `accounting_methodology_reconciled` and retains each observed value.
+If the actual Drive copy does not satisfy those checks (for example, extra
+attempts or a changed manifest), stop and inspect the source logs. Only then
+may a researcher document a separate accounting review with
+`--byte-accounting-review`; the script validates the declared totals and
+evidence paths and never rewrites source records.
+
+## Smoke test
+
+Run only after at least three input rows are `integrity_verified` and all tools,
+database, and reference manifest pass preflight. Use a separate output
+directory so smoke results cannot be mistaken for the full run:
+
+```bash
+!mamba run -n candidate-a-qc python scripts/09_run_genome_qc.py \
+  --mode smoke \
+  --smoke-count 3 \
+  --accessions-file results/candidate_a_genome_readiness/candidate_a_unique_assemblies.csv \
+  --input-integrity /content/drive/MyDrive/maskedabstain-amr/results/genome_qc/preflight/input_integrity.csv \
+  --preflight-report /content/drive/MyDrive/maskedabstain-amr/results/genome_qc/preflight/preflight_report.json \
+  --checkm2-database /content/drive/MyDrive/maskedabstain-amr/checkm2_database/CheckM2_database/uniref100.KO.1.dmnd \
+  --reference-manifest /content/drive/MyDrive/maskedabstain-amr/taxonomy_references.csv \
+  --thresholds-json configs/genome_qc_thresholds.json \
+  --output-dir /content/drive/MyDrive/maskedabstain-amr/results/genome_qc/smoke \
+  --temp-dir /content/candidate-a-genome-qc-tmp \
+  --chunk-size 3 \
+  --threads 2 \
+  --minimum-drive-free-bytes 1000000000 \
+  --local-reserve-bytes 2000000000
+```
+
+Smoke status is never `complete` for the 4,093 expected genomes.
+
+## Full QC and resume
+
+Full mode requires all 4,093 accessions to have exactly one retrieval-logged,
+checksum-verified, valid FASTA and a passing byte-accounting reconciliation
+(automatic for the supplied archive when its source logs still match). It
+refuses to start if the preflight report is incomplete. Run with a dedicated,
+initially empty output directory:
+
+```bash
+!mamba run -n candidate-a-qc python scripts/09_run_genome_qc.py \
+  --mode full \
+  --accessions-file results/candidate_a_genome_readiness/candidate_a_unique_assemblies.csv \
+  --input-integrity /content/drive/MyDrive/maskedabstain-amr/results/genome_qc/preflight/input_integrity.csv \
+  --preflight-report /content/drive/MyDrive/maskedabstain-amr/results/genome_qc/preflight/preflight_report.json \
+  --checkm2-database /content/drive/MyDrive/maskedabstain-amr/checkm2_database/CheckM2_database/uniref100.KO.1.dmnd \
+  --checkm2-database-metadata /content/drive/MyDrive/maskedabstain-amr/checkm2_database/database_metadata.json \
+  --reference-manifest /content/drive/MyDrive/maskedabstain-amr/taxonomy_references.csv \
+  --thresholds-json configs/genome_qc_thresholds.json \
+  --output-dir /content/drive/MyDrive/maskedabstain-amr/results/genome_qc/full \
+  --temp-dir /content/candidate-a-genome-qc-tmp \
+  --chunk-size 25 \
+  --threads 2 \
+  --minimum-drive-free-bytes 1000000000 \
+  --local-reserve-bytes 2000000000
+```
+
+After disconnection, rerun the identical command with the same code, inputs,
+tool/database/reference versions, and output directory. Completed verified
+stage CSVs are reused. An incomplete stage is rerun for its chunk; completed
+other stages are not. Parameter changes are rejected for a populated output
+directory; use a new versioned output directory for a deliberate new run.
+Original FASTAs are never modified or deleted.
+
+## Outputs
+
+- `input_integrity.csv`: one row per expected accession and input result.
+- `assembly_metrics.csv`: one row per expected accession with QUAST fields and
+  status.
+- `checkm2_results.csv`: one row per expected accession, raw completeness/
+  contamination and tool status.
+- `taxonomy_results.csv`: one row per expected accession, nearest reference,
+  ANI/fragment fraction, and separate execution and taxonomy status.
+- `genome_qc_master.csv`: one row per expected accession; preserves all
+  canonical manifest fields with `manifest_` prefixes plus every QC result.
+- `qc_summary.json`: counts and percentages, always with denominator 4,093.
+- `threshold_sensitivity.csv`: candidate CheckM2 pass counts over threshold
+  combinations; denominator is CheckM2-completed genomes.
+- `failed_accessions.csv` and `uncertain_accessions.csv`: traceable subsets
+  with recorded accession-level errors/statuses.
+- `qc_run_manifest.json`: run mode, input hashes, versions, database/reference
+  provenance, parameters, thresholds, and completion state.
+- `chunk-NNNN/`: chunk manifest, raw tabular tool reports, and per-stage CSVs
+  used for resume.
+
+These outputs do not establish AST-genome linkage, physical isolate identity,
+deduplication, lineage validity, or eligibility for prediction experiments.
+Those are separate research gates.

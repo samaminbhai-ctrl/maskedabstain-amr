@@ -64,6 +64,16 @@ The manifest's `retried_accessions` field equals the configured retry limit
 accession, so the evidence shows no retries or endpoint fallback in this run.
 Do not interpret that manifest field as actual retry activity.
 
+The later retrieval-evidence archive includes a second Batch 1 record set.
+All 25 attached compressed sizes are one byte larger than the accepted
+committed inventory (38,921,362 vs 38,921,337 total), and all retained-file
+and response-payload checksums differ. The logged uncompressed FASTA
+checksums, outcomes, HTTP status, and downloaded-byte counts match the
+accepted records. The archive has no FASTA payloads, so this difference
+cannot be resolved against actual Drive files here. Preserve the committed
+Batch 1 baseline; do not replace it with the attached records without
+researcher review.
+
 Run the record reconciliation from the repository root:
 
 ```bash
@@ -83,6 +93,20 @@ file against its inventory size and SHA-256, validates gzip and FASTA parsing,
 and checks the decompressed FASTA checksum against the accession log.
 
 ## Automated remaining-accession retrieval
+
+The attached 2026-12-27 retrieval logs now record all 4,068 remaining
+accessions retrieved in 41 deterministic chunks (40 chunks of 100 and one
+chunk of 68). Together with Batch 1, all 4,093 canonical accessions appear
+exactly once in the logged results, in canonical order, with zero failed or
+unverified rows. The archive has no genome files; its log-level completion
+does not establish that the current Drive FASTAs match the recorded
+checksums. `results/candidate_a_retrieval/retrieval_evidence_summary.json`
+preserves the aggregate reconciliation and archive SHA-256.
+
+The instructions below document the workflow used to retrieve or resume the
+remaining set; check Drive contents before invoking it again. A successful
+retrieval remains separate from genome QC, taxonomic verification,
+AST-genome linkage, isolate identity, deduplication, and lineage validation.
 
 The bulk runner processes the 4,068 accessions after Batch 1 in deterministic
 chunks of 100 (41 chunks). It reads the canonical manifest and accepted

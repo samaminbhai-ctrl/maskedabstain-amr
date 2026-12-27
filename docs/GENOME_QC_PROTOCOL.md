@@ -1,0 +1,144 @@
+# Candidate A genome QC protocol
+
+## Scope and separation from the experiment
+
+This is a technical assembly-QC and taxonomic-evidence workflow for the
+provisional Candidate A accession manifest:
+*Escherichia coli*–ciprofloxacin, raw `resistance_phenotype` on the exact,
+trimmed, lowercase CLSI-labeled selection. The pipeline reads the canonical
+4,093-row assembly manifest in its existing order. It does not edit labels,
+join or reinterpret AST records, resolve repeated isolate metadata, deduplicate
+isolates, create lineages, or train prediction models.
+
+The accession-to-BioSample mapping columns in the canonical manifest are copied
+to the QC master table as provenance. They are never used as proof that an
+assembly is the physical isolate tested by AST.
+
+## Input and retrieval gates
+
+`scripts/08_genome_qc_preflight.py` discovers `*.fasta.gz` below the supplied
+Drive FASTA root, and reads Batch 1 checksums plus the resumable retrieval
+runner's per-accession status/attempt records. It emits one
+`input_integrity.csv` row for each expected accession, in original order.
+Missing, retrieval-failed, malformed, duplicate-file, unverified, and
+checksum-verified inputs remain distinct. Duplicate files are not arbitrarily
+selected. A FASTA can enter QUAST/CheckM2/FastANI only after a successful
+retrieval record, an inventory checksum match, valid gzip, and valid nonempty
+FASTA parsing.
+
+The attached retrieval-evidence archive has been reconciled against the
+canonical 4,093-accession manifest. All 4,093 accession rows are unique and
+in canonical order: 25 Batch 1 results plus 4,068 remaining status rows, all
+recorded `retrieved`, with zero logged failures or unverified accessions.
+There are 41 remaining chunks (40 of 100 and one of 68). All 4,068 remaining
+endpoint-attempt records show HTTP 200, outcome `retrieved`, and retry number
+1. One final status row is `recovered_existing_file` and has no new HTTP or
+payload checksum field; its earlier successful HTTP 200 attempt has matching
+FASTA SHA-256, while the final row records retained size/hash and FASTA
+SHA-256.
+
+The reported byte difference is accounted for by distinct counters, not
+silently adjusted. The bulk manifest totals 6,295,857,639 bytes from
+remaining-accession endpoint-attempt rows only. Remaining final status rows
+sum to 6,294,319,931; the 1,537,708-byte difference is the recovered
+accession's earlier successful attempt, omitted from its final status
+downloaded-bytes value of zero. Batch 1 contributes 37,810,774 bytes to both
+its final results and its endpoint attempts. The combined final accession
+rows therefore sum to 6,332,130,705, so manifest minus accession rows equals
+1,537,708 - 37,810,774 = -36,273,066 bytes. The exact source totals and
+reconciliation are preserved in
+`results/candidate_a_retrieval/retrieval_evidence_summary.json`; preflight
+records both counters and accepts this documented accounting when the source
+logs satisfy those equations.
+
+The archive contains retrieval logs and manifests but no retained FASTA
+payloads, so none of its logged retained-file checksums, sizes, gzip streams,
+or sequences could be independently verified here. It also contains a second
+Batch 1 evidence set that differs from the accepted committed baseline:
+every attached compressed size is one byte larger, all 25 compressed and
+payload SHA-256 values differ, but all 25 recorded uncompressed FASTA
+SHA-256 values, response byte counts, outcomes, and HTTP statuses match.
+The accepted committed Batch 1 files were not replaced. This source
+discrepancy must be resolved against actual Drive files; the preflight uses
+the committed Batch 1 inventory and will leave any mismatch unverified.
+Retrieval logs do not establish genome QC, taxonomy, AST-genome linkage,
+isolate identity, deduplication, or lineage validity.
+
+## Per-accession measurements
+
+### Input integrity and basic FASTA metrics
+
+The preflight calculates compressed file bytes and SHA-256, verifies those
+values against the recorded inventory/status checksum, decodes gzip without
+repair, and parses ASCII FASTA. It records FASTA SHA-256, decompressed bytes,
+contigs, total bases, GC over canonical A/C/G/T bases, N50, and L50. Empty
+headers/sequences, sequence-before-header, unsupported characters, malformed
+gzip, missing files, duplicate filenames, and checksum mismatches are logged
+as input errors. Original files are read-only inputs.
+
+### QUAST
+
+QUAST is run per resumable chunk on temporary uncompressed FASTA copies with
+threads set by the run command and HTML/plot generation disabled. The tabular
+report is preserved. Total length, contigs, N50, L50, GC%, and largest contig
+are parsed into accession-specific outputs. QUAST assembly metrics do not
+estimate completeness or contamination.
+
+### CheckM2
+
+CheckM2 runs once per chunk against the supplied, cached CheckM2 DIAMOND
+database. Completeness and contamination are retained per accession with
+tool version, database path, byte size, optional user-supplied database
+version/checksum metadata, command parameters, and missing/error status.
+CheckM2 is a prediction tool originally designed for genome bins and can be
+applied to isolate genomes; its estimates do not establish strain identity or
+AST linkage.
+
+### Taxonomy
+
+FastANI compares each chunk to a researcher-supplied, checksum-verified
+reference panel. The panel manifest includes reference ID/accession, species,
+source, version, SHA-256, and file path; it must contain *E. coli* and at least
+one non-*E. coli* comparator. ANI and query-fragment alignment fraction are
+preserved along with the best reference. Proposed values are defaults only;
+the reference panel's composition and provenance must be reviewed.
+
+An ANI hit is labeled `taxonomy_confirmed_candidate`, not a final taxonomic
+determination. Missing/no-hit/weak-alignment results remain
+`taxonomy_unresolved`; a strong best hit to a non-*E. coli* comparator is
+`taxonomy_mismatch_candidate`. GTDB-Tk is detected when installed but is not a
+required stage because its release-specific taxonomy database has additional
+storage and setup costs not established for this Colab Drive. A validated
+GTDB-Tk deployment can be added as a separately reviewed taxonomic method.
+
+## Operational classification
+
+The JSON threshold configuration is explicitly marked
+`proposed_operational_candidates_not_researcher_approved`. Defaults are:
+
+- completeness candidate pass: at least 95%;
+- contamination candidate pass: at most 5%;
+- clear technical-quality failure zone: completeness below 90% or
+  contamination above 10%;
+- no default assembly-size or contig-count exclusion;
+- taxonomy candidate: ANI at least 95% and query-fragment fraction at least
+  0.65 against the selected reference panel.
+
+These are not final study inclusion rules. Completeness/contamination bands
+between clear failure and candidate-pass values are `qc_uncertain`. Missing
+tool outputs are `tool_execution_fail`; failed input integrity is
+`input_integrity_fail`. `qc_pass_candidate`, `qc_fail`, and `qc_uncertain` are
+operational labels only. The taxonomy result is a separate field and cannot be
+inferred from a QC classification.
+
+The output includes a sensitivity grid over completeness minima 90/95/98% and
+contamination maxima 2/5/10%, using the denominator of CheckM2-completed rows.
+Final QC thresholds require explicit researcher approval before they become
+analysis inclusion criteria.
+
+## Scientific boundary
+
+Technical integrity, QUAST metrics, CheckM2 scores, and FastANI similarity do
+not validate AST-genome linkage, physical-isolate identity, deduplication,
+phenotype validity, or lineage independence. This QC stage does not proceed to
+linkage, deduplication, lineage analysis, or prediction experiments.

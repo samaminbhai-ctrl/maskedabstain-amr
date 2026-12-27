@@ -1,0 +1,92 @@
+{
+  "evidence_source": {
+    "filename": "candidate_a_retrieval_evidence.zip",
+    "sha256": "778424ba118af57982f57b66f464dc9247f2e47aff305eb9421f548689eb8fd5",
+    "size_bytes": 1155245,
+    "archive_entries": 128,
+    "fasta_payload_files_in_archive": 0
+  },
+  "canonical_manifest": {
+    "path": "results/candidate_a_genome_readiness/candidate_a_unique_assemblies.csv",
+    "accession_count": 4093,
+    "unique_accession_count": 4093,
+    "sha256": "c930ba5e4c4a48a41f89c552ea4c173c90b9a9f5c1b39786f3777e416718a15d",
+    "retrieval_record_order_matches_manifest": true,
+    "missing_accessions": 0,
+    "unexpected_accessions": 0,
+    "duplicate_accession_rows": 0
+  },
+  "batch_1_attached_archive": {
+    "accession_results": 25,
+    "retrieved": 25,
+    "http_200": 25,
+    "endpoint_attempt_rows": 25,
+    "downloaded_response_payload_bytes": 37810774,
+    "inventory_rows": 25,
+    "logged_retained_compressed_bytes": 38921362,
+    "retained_sha256_record_count": 25,
+    "uncompressed_fasta_sha256_record_count": 25,
+    "qc_performed": false
+  },
+  "remaining_chunks": {
+    "chunk_count": 41,
+    "chunk_size_distribution": {
+      "68": 1,
+      "100": 40
+    },
+    "accession_status_rows": 4068,
+    "retrieved": 4068,
+    "failed": 0,
+    "not_verified": 0,
+    "duplicate_accession_rows": 0,
+    "http_200_in_final_status": 4067,
+    "recovered_existing_file_status_rows_without_http_status": 1,
+    "recovered_file_has_matching_successful_http_200_attempt": true,
+    "retained_sha256_record_count": 4068,
+    "uncompressed_fasta_sha256_record_count": 4068,
+    "payload_sha256_in_final_status_record_count": 4067,
+    "endpoint_attempt_rows": 4068,
+    "endpoint_attempt_outcomes_retrieved": 4068,
+    "endpoint_attempt_http_200": 4068,
+    "endpoint_attempt_payload_sha256_record_count": 4068,
+    "endpoint_attempt_fasta_sha256_record_count": 4068,
+    "retry_number_distribution": {
+      "1": 4068
+    },
+    "downloaded_bytes_in_final_status_rows": 6294319931,
+    "downloaded_bytes_in_endpoint_attempt_rows": 6295857639,
+    "logged_retained_compressed_bytes": 6481140105,
+    "qc_performed": false,
+    "taxonomy_performed": false,
+    "ast_genome_linkage_performed": false,
+    "lineage_validation_performed": false
+  },
+  "byte_accounting": {
+    "bulk_manifest_downloaded_payload_bytes_all_runs": 6295857639,
+    "batch_1_accession_result_downloaded_bytes": 37810774,
+    "batch_1_endpoint_attempt_downloaded_bytes": 37810774,
+    "remaining_accession_status_downloaded_bytes": 6294319931,
+    "remaining_endpoint_attempt_downloaded_bytes": 6295857639,
+    "recovered_accession": "GCA_044691825.1",
+    "recovered_accession_status_downloaded_bytes": 0,
+    "recovered_accession_matching_http_200_attempt_bytes": 1537708,
+    "combined_accession_csv_downloaded_bytes": 6332130705,
+    "reported_manifest_minus_accession_csv_bytes": -36273066,
+    "combined_batch_1_and_remaining_attempt_bytes": 6333668413,
+    "accounting_explanation": "The bulk run manifest sums endpoint-attempt payload bytes from the 4,068 remaining accessions; it does not include Batch 1. The combined per-accession CSV sum includes Batch 1 plus each final remaining status row. The recovered-existing-file status contributes zero downloaded bytes, while its matching successful endpoint attempt contributes 1,537,708 bytes. Thus manifest minus combined accession rows equals 1,537,708 minus 37,810,774, or -36,273,066 bytes. Source counters are preserved, not rewritten."
+  },
+  "batch_1_archive_differs_from_committed_baseline": {
+    "attached_and_committed_inventory_files_identical": false,
+    "changed_inventory_rows": 25,
+    "attached_inventory_total_exceeds_committed_total_by_bytes": 25,
+    "compressed_size_delta_per_accession_bytes": 1,
+    "retained_compressed_sha256_values_changed": 25,
+    "payload_sha256_values_changed": 25,
+    "uncompressed_fasta_sha256_values_changed": 0,
+    "http_status_outcomes_downloaded_bytes_unchanged": true,
+    "committed_batch_1_baseline_must_not_be_overwritten": true,
+    "attached_archive_payloads_are_absent_so_compressed_file_identity_cannot_be_resolved": true
+  },
+  "combined_logged_retained_compressed_bytes": 6520061467,
+  "interpretation": "Retrieval logs reconcile to all 4,093 canonical accessions, but the archive contains no FASTA payload files. Logged checksums and retained sizes cannot be verified against actual Drive files here. This summary does not establish genome QC, taxonomic confirmation, AST-genome linkage, isolate identity, deduplication, or lineage validity."
+}
