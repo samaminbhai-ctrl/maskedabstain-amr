@@ -622,6 +622,10 @@ def test_completed_qc_chunk_resumes_without_rerunning_tools(tmp_path, monkeypatc
                 encoding="utf-8",
             )
         elif command[0] == "checkm2":
+            assert "-x" in command
+            assert command[command.index("-x") + 1] == "fna"
+            checkm_input = Path(command[command.index("--input") + 1])
+            assert all(path.suffix == ".fna" for path in checkm_input.iterdir())
             output = Path(command[command.index("--output-directory") + 1])
             output.mkdir()
             (output / "quality_report.tsv").write_text(
@@ -727,6 +731,7 @@ def test_incomplete_tool_stage_recovers_without_rerunning_completed_quast(tmp_pa
         qc.run_chunk(
             1, [row], out, tmp_path / "temp", database, references, 1, thresholds, args
         )
+    assert calls.count("fastANI") == 1
     qc.run_chunk(
         1, [row], out, tmp_path / "temp", database, references, 1, thresholds, args
     )

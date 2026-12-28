@@ -517,6 +517,15 @@ def run_chunk(
     pending_taxonomy = [accession for accession in accessions if accession not in taxonomy_rows]
     pending_union = set(pending_quast + pending_checkm + pending_taxonomy)
 
+    print(
+        f"\n[QC_PROGRESS_REPORTING_V1] Chunk {chunk_number}: "
+        f"{len(accessions)} genomes | "
+        f"QUAST pending={len(pending_quast)}, "
+        f"CheckM2 pending={len(pending_checkm)}, "
+        f"FastANI pending={len(pending_taxonomy)}",
+        flush=True,
+    )
+
     if pending_union:
         drive_free = shutil.disk_usage(output_dir).free
         drive_reserve = getattr(args, "minimum_drive_free_bytes", 1_000_000_000)
@@ -540,6 +549,7 @@ def run_chunk(
                 f"{free} available, {estimated} required"
             )
         work = Path(tempfile.mkdtemp(prefix=f"candidate-a-qc-{chunk_number:04d}-", dir=temp_root))
+        stage_errors = []
         try:
             input_dir = work / "inputs"
             input_dir.mkdir()
@@ -556,6 +566,7 @@ def run_chunk(
             fastani_version = version("fastANI", ["-v"])
 
             if pending_quast:
+                print(f"[Chunk {chunk_number}] QUAST started ({len(pending_quast)} genomes)", flush=True)
                 quast_work = work / "quast"
                 command = [
                     shutil.which("quast.py"), "--threads", str(threads),
@@ -572,30 +583,56 @@ def run_chunk(
                     quast_work / "report.tsv",
                     chunk_dir / f"quast_report_{uuid.uuid4().hex}.tsv",
                 )
+                print(f"[Chunk {chunk_number}] QUAST completed: {len(quast_rows)} records", flush=True)
+            else:
+                print(f"[Chunk {chunk_number}] QUAST already complete; skipping", flush=True)
 
             if pending_checkm:
+                print(f"[Chunk {chunk_number}] CheckM2 started ({len(pending_checkm)} genomes)", flush=True)
                 checkm_input_dir = work / "checkm2_inputs"
                 checkm_input_dir.mkdir()
                 for accession in pending_checkm:
-                    shutil.copy2(query_files[accession], checkm_input_dir / query_files[accession].name)
+                    shutil.copy2(
+                        query_files[accession],
+                        checkm_input_dir / f"{accession}.fna",
+                    )
                 checkm_work = work / "checkm2"
-                run_tool([
-                    shutil.which("checkm2"), "predict", "--threads", str(threads),
-                    "--input", str(checkm_input_dir), "--output-directory", str(checkm_work),
-                    "--database_path", str(checkm2_database),
-                ])
-                parsed = parse_checkm_report(
-                    checkm_work / "quality_report.tsv", pending_checkm,
-                    checkm_version, checkm2_database,
-                )
-                checkm_rows.update(parsed)
-                save_stage_rows(chunk_dir, STAGE_FILES["checkm2"][0], CHECKM_FIELDS, checkm_rows.values())
-                shutil.copy2(
-                    checkm_work / "quality_report.tsv",
-                    chunk_dir / f"checkm2_quality_report_{uuid.uuid4().hex}.tsv",
-                )
+                try:
+                    run_tool([
+                        shutil.which("checkm2"), "predict", "--threads", str(threads),
+                        "--input", str(checkm_input_dir), "-x", "fna",
+                        "--output-directory", str(checkm_work),
+                        "--database_path", str(checkm2_database),
+                    ])
+                    parsed = parse_checkm_report(
+                        checkm_work / "quality_report.tsv", pending_checkm,
+                        checkm_version, checkm2_database,
+                    )
+                    checkm_rows.update(parsed)
+                    save_stage_rows(chunk_dir, STAGE_FILES["checkm2"][0], CHECKM_FIELDS, checkm_rows.values())
+                    shutil.copy2(
+                        checkm_work / "quality_report.tsv",
+                        chunk_dir / f"checkm2_quality_report_{uuid.uuid4().hex}.tsv",
+                    )
+                    print(f"[Chunk {chunk_number}] CheckM2 completed: {len(checkm_rows)} records", flush=True)
+                except Exception as checkm_error:
+                    for accession in pending_checkm:
+                        checkm_rows[accession] = {
+                            "accession": accession,
+                            "completeness": "",
+                            "contamination": "",
+                            "checkm2_version": checkm_version,
+                            "database_path": str(checkm2_database),
+                            "status": "tool_execution_fail",
+                            "error": str(checkm_error),
+                        }
+                    save_stage_rows(chunk_dir, STAGE_FILES["checkm2"][0], CHECKM_FIELDS, checkm_rows.values())
+                    stage_errors.append(checkm_error)
+            else:
+                print(f"[Chunk {chunk_number}] CheckM2 already complete; skipping", flush=True)
 
             if pending_taxonomy:
+                print(f"[Chunk {chunk_number}] FastANI started ({len(pending_taxonomy)} genomes)", flush=True)
                 references = verify_reference_manifest(reference_manifest)
                 ref_list = work / "references.txt"
                 ref_list.write_text(
@@ -627,6 +664,11 @@ def run_chunk(
                         fastani_output,
                         chunk_dir / f"fastani_results_{uuid.uuid4().hex}.tsv",
                     )
+                print(f"[Chunk {chunk_number}] FastANI completed: {len(taxonomy_rows)} records", flush=True)
+            else:
+                print(f"[Chunk {chunk_number}] FastANI already complete; skipping", flush=True)
+            if stage_errors:
+                raise stage_errors[0]
         except Exception as error:
             failures.append({
                 "chunk": chunk_number,
@@ -926,7 +968,10 @@ def run_pipeline(args):
         "tool_versions": versions,
         "parameters": {
             "quast": ["--threads", args.threads, "--no-html", "--no-plots"],
-            "checkm2": ["predict", "--threads", args.threads, "--database_path", args.checkm2_database],
+            "checkm2": [
+                "predict", "--threads", args.threads,
+                "-x", "fna", "--database_path", args.checkm2_database,
+            ],
             "fastani": ["--ql", "chunk query list", "--rl", "verified reference list", "--threads", args.threads],
             "thresholds": thresholds,
             "thresholds_are_finally_approved": False,
@@ -949,6 +994,14 @@ def run_pipeline(args):
     for index in range(0, len(eligible), args.chunk_size):
         batch = eligible[index : index + args.chunk_size]
         chunk_number = index // args.chunk_size + 1
+        total_chunks = (len(eligible) + args.chunk_size - 1) // args.chunk_size
+        print(
+            f"\n{'=' * 60}\n"
+            f"STARTING CHUNK {chunk_number}/{total_chunks} "
+            f"| genomes {index + 1}-{index + len(batch)} of {len(eligible)}\n"
+            f"{'=' * 60}",
+            flush=True,
+        )
         try:
             quast, checkm, taxonomy, _ = run_chunk(
                 chunk_number, batch, output_dir, args.temp_dir,
@@ -1008,12 +1061,12 @@ def run_pipeline(args):
                     "error": str(error),
                 })
         stage_results.update({
-            accession: {
-                "quast": quast.get(accession, {}),
-                "checkm2": checkm.get(accession, {}),
-                "taxonomy": taxonomy.get(accession, {}),
+            row["accession"]: {
+                "quast": quast.get(row["accession"], {}),
+                "checkm2": checkm.get(row["accession"], {}),
+                "taxonomy": taxonomy.get(row["accession"], {}),
             }
-            for accession in batch
+            for row in batch
         })
         master = []
         canonical_metadata = {
@@ -1076,9 +1129,15 @@ def run_pipeline(args):
         fields = list(master[0])
         atomic_csv(master_path, fields, master)
         previous_master = {row["accession"]: row for row in master}
+        processed = index + len(batch)
+        pct = processed / max(len(eligible), 1) * 100
+        filled = int(pct // 2)
+        bar = "█" * filled + "░" * (50 - filled)
         print(
-            f"Completed QC chunk {chunk_number}: {len(batch)} eligible accessions "
-            f"(mode={args.mode}); master denominator={len(canonical)}",
+            f"\nQC CHUNK PROGRESS [{bar}] {pct:.1f}%\n"
+            f"Chunks: {chunk_number}/{total_chunks} | "
+            f"Eligible genomes processed: {processed}/{len(eligible)}\n"
+            f"Completed QC chunk {chunk_number}; master denominator={len(canonical)}",
             flush=True,
         )
 
