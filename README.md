@@ -452,6 +452,40 @@ Stage handling is being kept independent so FastANI can run even if CheckM2
 fails; no genome should be labeled QC-passed until a successful run is
 verified against persistent chunk and master outputs.
 
+### User-reported Colab resource verification and agent execution status
+
+On 2026-12-28, the project owner reported successfully running the read-only
+Drive verification cell in authenticated Colab for folder
+`1pG5P4673OQv6PT-GHBBUDGIhaOFY5jbJ`. The reported checks were 4,093 unique
+assembly FASTAs, a 3,082,500,605-byte CheckM2 database, and eight taxonomy
+reference FASTAs with SHA-256 values matching their manifest. These are
+user-reported Colab verification results; the inventory output and file
+hashes were not transferred into this agent runtime and are not independently
+verified here.
+
+This agent session has no authenticated bridge into that Colab runtime:
+`/content/drive` and the `candidate-a-qc` environment are absent, and no
+supported notebook-execution or remote-shell tool is exposed. A verified
+Drive mount inside the user's Colab session does not mount it into this
+separate agent. Consequently this agent did not run the smoke test or full
+QC. The handover's `smoke_fixed` manifest remains `running` and contains no
+stage outputs; it is not a successful smoke result. The old full-run evidence
+still records QUAST complete for 4,093/4,093, CheckM2 failures for
+4,093/4,093, and taxonomy execution failures for 4,093/4,093. Its patched
+CheckM2 invocation used `.fna` inputs and `-x fna`, then DIAMOND exited 137
+during annotation in chunk 1.
+
+The current checkout has 1 CPU, about 2.9 GiB RAM, no swap, and insufficient
+free disk to hold both all assemblies and the CheckM2 database locally.
+Exit 137 is consistent with resource exhaustion but does not by itself prove
+the exact cause. Do not retry QC in this agent environment. The next required
+execution is on the already-verified Colab runtime (or another authenticated
+QC host) with the `candidate-a-qc` tools, and only after its current input
+preflight passes; preserve the prior outputs and run smoke in a separate
+output directory first. D-005 remains binding: no main ML training or test
+evaluation. D-010 remains open; no phenotype view is selected and CLSI and
+EUCAST remain separate.
+
 ## Dependency and validation status (28 December 2026)
 
 The project Python environment should be created in a repository-local
