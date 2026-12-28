@@ -432,3 +432,52 @@ sequence hash alone is insufficient. Preserve the accepted baseline and
 original FASTAs. Genome QC, taxonomy review, AST-genome linkage, isolate
 deduplication, D-010, and lineage/held-out support remain separate later
 gates. **Human approval is still required for the final pair/view decision.**
+
+## Genome QC status (28 December 2026)
+
+The handover archive confirms 4,093 retrieved, integrity-verified assembly
+inputs: 4,068 `integrity_verified` and 25
+`compressed_mismatch_sequence_verified`. QUAST completed for all 4,093 in the
+old full run.
+
+The first patched run used `.fna` staging and `-x fna`, but CheckM2 was killed
+with exit 137 during DIAMOND annotation in chunk 1. A smoke run and full run
+manifest with `status=running` do not establish successful completion.
+The 4,093-row prior full-run evidence remains in
+`qc_evidence/results/genome_qc/full/`: CheckM2 is
+`tool_execution_fail` and taxonomy is `failed` for every accession.
+
+The runner now records `-x fna` in the run manifest and tests stage inputs.
+Stage handling is being kept independent so FastANI can run even if CheckM2
+fails; no genome should be labeled QC-passed until a successful run is
+verified against persistent chunk and master outputs.
+
+## Dependency and validation status (28 December 2026)
+
+The project Python environment should be created in a repository-local
+virtualenv to avoid modifying system Python:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt pytest
+PYTHONPATH=src .venv/bin/python -m pytest -q
+```
+
+Verified in `.venv`: Python 3.12.3, pytest 9.2.0, requests 2.34.2, NumPy
+2.5.5, pandas 3.1.2, PyArrow 27.0.0, DuckDB 2.0.1, scikit-learn 1.10.0,
+XGBoost 3.5.0, SciPy 1.18.1, Matplotlib 3.11.2, PyYAML 6.0.5, and tqdm
+4.70.2. The complete suite passes with 80 tests. Python compilation and
+`git diff --check` also pass.
+
+System package installation succeeded for FastANI 1.33 and DIAMOND 2.1.9.
+QUAST, CheckM2, AMRFinderPlus, and micromamba are not available in this
+runtime, and this runtime has no working outbound DNS resolution. No Google
+Drive mount, rclone/gcloud credentials, or verified Drive read access exists.
+The public project-folder link therefore remains unverified; no genome FASTA,
+CheckM2 database, taxonomy FASTA, or QC payload was downloaded.
+
+Available compute resources are 1 CPU, 2.9 GiB RAM, no configured swap, and
+19 GiB disk with approximately 7.9 GiB free. CheckM2 chunk 1's exit 137 after
+DIAMOND annotation is consistent with resource exhaustion or OOM in this
+small-memory environment. Full or smoke execution must not proceed until
+the required payloads and a micromamba/Conda environment are accessible.
