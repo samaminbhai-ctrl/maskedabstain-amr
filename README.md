@@ -481,3 +481,235 @@ Available compute resources are 1 CPU, 2.9 GiB RAM, no configured swap, and
 DIAMOND annotation is consistent with resource exhaustion or OOM in this
 small-memory environment. Full or smoke execution must not proceed until
 the required payloads and a micromamba/Conda environment are accessible.
+
+## External data inventory and transfer plan
+
+The Google Drive project folder was **not accessible or enumerated** from this
+runtime: `/content/drive` is not mounted, no Drive client/credentials are
+configured, and outbound DNS requests to Google Drive fail. The following
+inventory is for the attached handover ZIP only, not for the Drive folder.
+Its ZIP size is 2,795,429 bytes; its 225 files total 34,002,709 uncompressed
+bytes (177 inferred directories).
+
+| Handover archive path | Files | Uncompressed bytes |
+|---|---:|---:|
+| `HANDOVER/` | 2 | 1,547 |
+| `repository/` | 49 | 833,502 |
+| `qc_evidence/results/genome_qc/full/` | 171 | 30,618,150 |
+| `qc_evidence/results/genome_qc/preflight/` | 2 | 2,543,071 |
+| `qc_evidence/results/genome_qc/smoke_fixed/` | 1 | 6,439 |
+| **Total** | **225** | **34,002,709** |
+
+Category totals for that ZIP:
+
+| Category | Files | Bytes | Contents and transfer status |
+|---|---:|---:|---|
+| GitHub-suitable code, documentation, and configs | 45 | 620,880 | Source, tests, configs, README, requirements, and Markdown docs; exclude generated caches/backups and review embedded data provenance before publishing. |
+| Metadata and manifests | 172 | 5,427,574 | Provenance JSON, artifact manifest, QC run/chunk manifests, preflight report, and integrity catalogs. |
+| QC reports and results | 5 | 27,818,945 | CheckM2, taxonomy, master, failed-accession, and summary outputs from a failed/partial run; do not describe as successful QC. |
+| Genome FASTAs | 0 | 0 | Raw assembly payloads are explicitly excluded from the archive. |
+| CheckM2 database | 0 | 0 | The approximately 3.08-GB database is explicitly excluded. |
+| Taxonomy reference FASTAs | 0 | 0 | Reference payloads are not included; only example config files and paths/hashes in run evidence exist. |
+| Incidental cache/backup files | 3 | 135,310 | Two `.pyc` cache files and one timestamped script backup; do not publish as source or data. |
+
+The handover QC evidence includes 164 chunk manifests (253,568 bytes total,
+each 1,380–2,652 bytes), not chunk FASTAs or CheckM2 intermediate databases.
+Full-run outputs include a 3,896,625-byte CheckM2 CSV, 3,557,018-byte
+taxonomy CSV, 10,205,324-byte master CSV, 10,158,237-byte failed-accession
+CSV, 1,741-byte QC summary, 2,539,201-byte integrity CSV, and 6,436-byte
+run manifest. The preflight has a 2,539,201-byte integrity CSV and a
+3,870-byte report; `smoke_fixed` contains only a 6,439-byte run manifest.
+These are preserved evidence and do not show smoke success.
+
+### Sensitive-data review and safe access
+
+The archive inventory reports no credential files; the handover explicitly
+excludes credentials and environment secrets. QC CSVs do contain
+BioSample/assembly accessions, phenotype counts, checksums, and absolute
+Colab/Drive paths. Treat these as potentially sensitive research metadata:
+confirm source terms and sharing approvals, and sanitize local paths or
+unnecessary sample-level fields before public release. The files are not raw
+human-readable identifiers, but accession-linked phenotype and collection
+metadata can carry re-identification or contractual risk. Genome FASTAs and
+the CheckM2 database should not be committed to GitHub.
+
+Recommended reproducible access is to use the project-owner-authorized
+Google Drive account or an explicitly shared, read-only service principal in
+the QC execution environment, mounting only the project folder read-only.
+Do not pass OAuth tokens, service-account keys, or share credentials in chat.
+Before processing, enumerate every path, byte size, and file count; compare
+against the expected accession manifest; hash the FASTAs and reference files;
+verify the CheckM2 database path and hash/metadata; and save an immutable
+inventory with the run record. Write only new QC outputs to a separate,
+versioned results directory, preserving originals and the failed run.
+Transfer only approved code/docs through GitHub; keep FASTAs, databases, and
+sample-linked outputs in the approved restricted storage. This runtime
+currently lacks the Drive mount/authentication and network access to perform
+or verify that plan; no Drive files were read, uploaded, moved, deleted, or
+modified.
+
+### Actual QC-runtime Drive verification (not yet executed here)
+
+The only candidate folder ID currently available is
+`1pG5P4673OQv6PT-GHBBUDGIhaOFY5jbJ`, copied from the supplied share URL. It
+has **not** been verified against Drive. At the actual QC runtime:
+
+1. Use a Colab runtime signed into the project owner's Google account, or an
+   explicitly authorized read-only service identity. Do not copy credentials
+   into notebook output or chat.
+2. Mount Drive read-only and query Drive metadata for the supplied folder ID.
+   The Drive API calls below are read-only (`about.get`, `files.get`, and
+   `files.list`); the inventory is written to local `/content`, not Drive.
+3. Stop if the API does not return the exact ID, a folder MIME type, and the
+   expected project folder name. The authenticated principal should be the
+   owner or authorized read-only identity.
+
+In Colab, run this single inventory cell after selecting the authorized
+account. It queries every descendant's metadata (no bulk file download), then
+prints recursive directory counts/sizes and key resource paths:
+
+```python
+from google.colab import auth, drive
+auth.authenticate_user()
+drive.mount("/content/drive", readonly=True)
+
+import csv
+import google.auth
+from googleapiclient.discovery import build
+
+FOLDER_ID = "1pG5P4673OQv6PT-GHBBUDGIhaOFY5jbJ"
+SCOPES = ["https://www.googleapis.com/auth/drive.readonly"]
+credentials, _ = google.auth.default(scopes=SCOPES)
+api = build("drive", "v3", credentials=credentials, cache_discovery=False)
+principal = api.about().get(fields="user(emailAddress)").execute()["user"]
+folder = api.files().get(
+    fileId=FOLDER_ID, fields="id,name,mimeType,parents",
+    supportsAllDrives=True,
+).execute()
+assert folder["id"] == FOLDER_ID
+assert folder["mimeType"] == "application/vnd.google-apps.folder"
+assert folder["name"] == "maskedabstain-amr", folder
+mydrive_id = api.files().get(fileId="root", fields="id").execute()["id"]
+mydrive_matches = api.files().list(
+    q=f"'{mydrive_id}' in parents and name = 'maskedabstain-amr' "
+      "and trashed = false",
+    pageSize=100, fields="files(id,name,mimeType)",
+).execute().get("files", [])
+assert any(item["id"] == FOLDER_ID for item in mydrive_matches), (
+    "The shared-link folder ID is not the folder mounted at MyDrive root")
+print("Authorized account:", principal.get("emailAddress", "(not returned)"))
+print("Verified project folder:", folder["id"], folder["name"])
+
+def children(folder_id):
+    token = None
+    while True:
+        page = api.files().list(
+            q=f"'{folder_id}' in parents and trashed = false",
+            pageSize=1000, pageToken=token,
+            fields="nextPageToken,files(id,name,mimeType,size,md5Checksum)",
+            supportsAllDrives=True, includeItemsFromAllDrives=True,
+        ).execute()
+        yield from page.get("files", [])
+        token = page.get("nextPageToken")
+        if not token:
+            break
+
+dirs = [{"id": FOLDER_ID, "path": ""}]
+files = []
+seen_folders = {FOLDER_ID}
+for directory in dirs:
+    for item in children(directory["id"]):
+        rel = f'{directory["path"]}/{item["name"]}'.strip("/")
+        if item["mimeType"] == "application/vnd.google-apps.folder":
+            files.append({"path": rel, "kind": "directory", "bytes": 0,
+                          "id": item["id"], "md5": ""})
+            if item["id"] not in seen_folders:
+                seen_folders.add(item["id"])
+                dirs.append({"id": item["id"], "path": rel})
+        else:
+            files.append({"path": rel, "kind": "file",
+                          "bytes": int(item.get("size", 0)),
+                          "id": item["id"], "md5": item.get("md5Checksum", "")})
+
+with open("/content/drive_inventory.csv", "w", newline="") as stream:
+    writer = csv.DictWriter(stream, fieldnames=["path", "kind", "bytes", "id", "md5"])
+    writer.writeheader()
+    writer.writerows(files)
+for directory in sorted(dirs, key=lambda x: x["path"]):
+    prefix = directory["path"] + "/" if directory["path"] else ""
+    descendants = [f for f in files
+                   if f["kind"] == "file" and f["path"].startswith(prefix)]
+    print(f'DIR {directory["path"] or "."}: {len(descendants)} files, '
+          f'{sum(f["bytes"] for f in descendants)} bytes')
+for f in files:
+    p = f["path"].lower()
+    if (p.endswith((".fasta.gz", ".fna.gz", ".fa.gz", ".fasta", ".fna", ".fa"))
+        or p.endswith(".dmnd") or "taxonomy_references" in p
+        or "results/genome_qc" in p or "manifest" in p):
+        print(f'{f["bytes"]:>12} B  {f["path"]}')
+
+from pathlib import Path
+import gzip
+import hashlib
+import re
+root = Path("/content/drive/MyDrive/maskedabstain-amr")
+assert root.is_dir(), f"Mounted project path missing: {root}"
+fastas = [f for f in files if f["kind"] == "file"
+          and f["path"].startswith("candidate_a_fastas/")
+          and f["path"].lower().endswith(
+              (".fasta.gz", ".fna.gz", ".fa.gz", ".fasta", ".fna", ".fa"))]
+accessions = [re.sub(r"\.(fasta|fna|fa)(\.gz)?$", "", Path(f["path"]).name,
+                     flags=re.IGNORECASE) for f in fastas]
+assert len(fastas) == 4093, f"Expected 4093 FASTAs, found {len(fastas)}"
+assert len(set(accessions)) == 4093, "Duplicate FASTA accession names found"
+dbs = [f for f in files if Path(f["path"]).name == "uniref100.KO.1.dmnd"]
+assert len(dbs) == 1, f"Expected one CheckM2 database, found {len(dbs)}"
+assert dbs[0]["bytes"] == 3_082_500_605, dbs[0]
+ref_manifest = root / "taxonomy_references/taxonomy_references.csv"
+assert ref_manifest.is_file(), f"Taxonomy manifest missing: {ref_manifest}"
+ref_rows = list(csv.DictReader(ref_manifest.open(newline="", encoding="utf-8")))
+ref_fasta_paths = [f["path"] for f in files if f["kind"] == "file"
+                   and f["path"].startswith("taxonomy_references/fastas/")
+                   and f["path"].lower().endswith((".fna", ".fasta", ".fa"))]
+assert ref_rows and len(ref_rows) == len(ref_fasta_paths), (
+    f"Taxonomy manifest/files differ: {len(ref_rows)} rows, "
+    f"{len(ref_fasta_paths)} FASTAs")
+for row in ref_rows:
+    rel = next((p for p in ref_fasta_paths
+                if Path(p).name == Path(row["fasta_path"]).name), None)
+    assert rel, f'Reference FASTA missing: {row["fasta_path"]}'
+    digest = hashlib.sha256((root / rel).read_bytes()).hexdigest()
+    assert digest.lower() == row["sha256"].lower(), f"Reference hash mismatch: {rel}"
+first_fasta = root / fastas[0]["path"]
+opener = gzip.open if first_fasta.name.lower().endswith(".gz") else open
+with opener(first_fasta, "rb") as stream:
+    assert stream.read(128).startswith(b">"), f"Unreadable/non-FASTA: {first_fasta}"
+db_path = root / dbs[0]["path"]
+with db_path.open("rb") as stream:
+    assert len(stream.read(65536)) == 65536, f"Database read probe failed: {db_path}"
+print(f"Verified metadata: {len(fastas)} unique assembly FASTAs; "
+      f"{dbs[0]['bytes']} byte CheckM2 DB; {len(ref_rows)} hashed taxonomy references.")
+```
+
+Confirm the mounted filesystem root is
+`/content/drive/MyDrive/maskedabstain-amr` and matches the API-verified
+folder. Then verify: exactly 4,093 uniquely named FASTAs below
+`candidate_a_fastas/`; one `checkm2_database/CheckM2_database/uniref100.KO.1.dmnd`
+whose metadata size matches the recorded 3,082,500,605 bytes; the
+`taxonomy_references/taxonomy_references.csv` manifest and every listed FASTA
+under `taxonomy_references/fastas/`; retrieval/input manifests; and all
+existing `results/genome_qc/` outputs. Stop and report discrepancies rather
+than inferring success from filenames or old `running` manifests.
+
+The inventory metadata includes file sizes and Drive MD5 values where
+available. Before QC, use the existing integrity preflight to compare each
+assembly's compressed and decompressed SHA-256 values with the retrieval
+records. The preflight streams the FASTAs from the read-only mount and writes
+its reports to a new **local** `/content/...` directory; it does not first
+copy all FASTAs into local storage. Read a small prefix of one FASTA and the
+database to prove file-read access, and hash the taxonomy reference FASTAs
+against their manifest (small panel). A size-only check is not database
+integrity verification; if no trusted database checksum/metadata is present,
+record that limitation and obtain a trusted checksum before claiming it is
+verified. Do not run smoke or full QC unless the actual resources are
+accessible and the preflight report passes.
